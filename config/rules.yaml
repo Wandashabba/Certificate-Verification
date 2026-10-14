@@ -1,0 +1,95 @@
+# Business rules for Cert Ver. Markers can edit this file; no code changes needed.
+# Values marked TODO are confirmed by running `certver doctor` once the coordinator
+# account has access to the tracker and the classrooms.
+
+tracker:
+  my_classrooms_tab: "My Classrooms"
+  # How to read "My Classrooms". TODO: confirm with `certver doctor`.
+  # The classroom cell may hold the classroom name, its ID, or its Classroom link.
+  my_classrooms:
+    header_row: 1
+    classroom_header: "Classroom"   # header text (case-insensitive, partial match)
+    marker_header: "Marker"
+  issues_tab: "Issues"
+  # TODO: confirm the Issues tab layout with `certver doctor`.
+  issues_first_data_row: 2
+  issues_columns:
+    date: A
+    classroom: B
+    issue: C
+    key: H   # hidden idempotency key
+  # A marker's log is the tab whose name contains this text AND the marker's name
+  # (both case-insensitive). TODO: confirm the real per-marker tab names.
+  marking_log_tab_match: "Marking log"
+  first_data_row: 4
+  columns:
+    date: A
+    classroom: B
+    course: C
+    learner: D
+    outcome: E
+    reason: F
+    notes: G
+    key: H   # hidden idempotency key (approved)
+
+selection:
+  max_points: 100
+  skip_course_name_contains:
+    - "Hands-on Practice"
+  skip_assignment_title_contains:
+    - "Hands-on Practice"
+    - "Learner Commitment Declaration"
+
+# Internal outcome / reason codes -> the exact dropdown text in the sheet.
+# `doctor` checks every non-empty value against the sheet's data validation.
+sheet_values:
+  outcomes:
+    pass: "Pass"
+    fail: "Fail"
+    needs_review: "Needs review"
+  # These match the sandbox tracker (`certver tracker create-sandbox`).
+  # TODO: when we move to SAP_Verification_Tracker_v3, align them with its Reason dropdown
+  # (`certver doctor` prints the live values and flags any mismatch).
+  reasons:
+    no_attachment: "No attachment"
+    name_not_visible: "Name not visible"
+    name_mismatch: "Name does not match"
+    course_mismatch: "Wrong course"
+    course_not_visible: "Course not visible"
+    not_completed: "Not completed"
+    image_quality: "Screenshot cropped or unclear"
+
+grades:
+  pass: 100
+  fail: 0
+
+# Suggested private comments, written to Notes for Fails.
+comments:
+  no_attachment: >-
+    No screenshot was attached. Please upload one showing your name, the course and
+    that it's completed, then turn in again.
+  name_not_visible: >-
+    Your name isn't visible. Please resubmit a screenshot with your profile menu open.
+  image_quality: >-
+    This screenshot is cropped. Please take it on a PC, not a phone.
+  name_mismatch: >-
+    The name on this screenshot doesn't match your Classroom name. Please submit proof
+    from your own SAP account.
+  course_mismatch: >-
+    This screenshot is for a different course. Please submit proof for {assignment}.
+  course_not_visible: >-
+    The course name isn't visible. Please resubmit a screenshot that shows the course
+    title, your name and that it's completed.
+  not_completed: >-
+    This course doesn't show as completed yet. Please finish it and resubmit a
+    screenshot of the Completed tab.
+
+# Matching thresholds (0-100). Starting points; calibrate on the golden set before go-live.
+thresholds:
+  name_yes: 90
+  name_no: 60
+  course_yes: 85
+  course_no: 50
+
+# SAP course renames: assignment title -> other titles SAP may show for the same course.
+course_aliases: {}

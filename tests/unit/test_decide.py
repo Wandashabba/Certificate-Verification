@@ -1,0 +1,91 @@
+from certver.models import Outcome, Verdict
+from certver.verify.decide import assess, decide
+from tests.factories import assessment, extraction, learner, rules
+
+RULES = rules()
+TITLE = "SAP Analytics Cloud Basics"
+
+
+def test_no_attachments_fails_with_comment():
+    d = decide([], TITLE, RULES)
+    assert d.outcome is Outcome.FAIL
+    assert d.reason_code == "no_attachment"
+    assert d.comment.startswith("No screenshot was attached")
+
+
+def test_all_yes_passes():
+    assert decide([assessment()], TITLE, RULES).outcome is Outcome.PASS
+
+
+def test_any_unclear_needs_review_never_pass():
+    d = decide([assessment(name=Verdict.UNCLEAR)], TITLE, RULES)
+    assert d.outcome is Outcome.NEEDS_REVIEW
+
+
+def test_looks_edited_needs_review():
+    d = decide([assessment(looks_edited=True)], TITLE, RULES)
+    assert d.outcome is Outcome.NEEDS_REVIEW
+    assert "looks edited" in d.notes[0]
+
+
+def test_problem_needs_review():
+    d = decide([assessment(problem="Attachment not accessible")], TITLE, RULES)
+    assert d.outcome is Outcome.NEEDS_REVIEW
+
+
+def test_clear_mismatch_fails():
+    d = decide([assessment(name=Verdict.NO)], TITLE, RULES)
+    assert (d.outcome, d.reason_code) == (Outcome.FAIL, "name_mismatch")
+    d = decide([assessment(course=Verdict.NO)], TITLE, RULES)
+    assert (d.outcome, d.reason_code) == (Outcome.FAIL, "course_mismatch")
+    assert TITLE in d.comment
+
+
+def test_name_not_visible_fails_and_mentions_profile_menu():
+    d = decide([assessment(name=Verdict.NO_EVIDENCE)], TITLE, RULES)
+    assert d.reason_code == "name_not_visible"
+    assert "profile menu" in d.comment
+
+
+def test_cropped_screenshot_gets_the_pc_comment():
+    d = decide([assessment(name=Verdict.NO_EVIDENCE, image_quality="cropped")], TITLE, RULES)
+    assert d.reason_code == "image_quality"
+    assert "PC" in d.comment
+
+
+def test_in_progress_fails():
+    d = decide([assessment(completion=Verdict.NO)], TITLE, RULES)
+    assert d.reason_code == "not_completed"
+
+
+def test_one_good_attachment_is_enough():
+    d = decide([assessment(name=Verdict.NO_EVIDENCE), assessment()], TITLE, RULES)
+    assert d.outcome is Outcome.PASS
+
+
+def test_evidence_split_across_screenshots_needs_review():
+    name_only = assessment(course=Verdict.NO_EVIDENCE, completion=Verdict.NO_EVIDENCE)
+    rest_only = assessment(name=Verdict.NO_EVIDENCE)
+    d = decide([name_only, rest_only], TITLE, RULES)
+    assert d.outcome is Outcome.NEEDS_REVIEW
+    assert "split" in d.notes[0]
+
+
+def test_single_edited_screenshot_is_not_called_split():
+    d = decide([assessment(looks_edited=True)], TITLE, RULES)
+    assert "split" not in d.notes[0]
+
+
+def test_best_attachment_decides_otherwise():
+    blank = assessment(
+        name=Verdict.NO_EVIDENCE, course=Verdict.NO_EVIDENCE, completion=Verdict.NO_EVIDENCE
+    )
+    close = assessment(name=Verdict.UNCLEAR)
+    assert decide([blank, close], TITLE, RULES).outcome is Outcome.NEEDS_REVIEW
+
+
+def test_assess_end_to_end_from_extraction():
+    a = assess("shot.png", extraction(), learner(), [TITLE], RULES)
+    assert (a.name, a.course, a.completion) == (Verdict.YES, Verdict.YES, Verdict.YES)
+    a = assess("x.png", extraction(document_kind="unreadable"), learner(), [TITLE], RULES)
+    assert a.problem == "file unreadable"

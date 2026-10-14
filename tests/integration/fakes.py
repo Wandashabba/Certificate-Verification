@@ -1,0 +1,91 @@
+"""In-memory stand-ins for Classroom and the tracker sheet."""
+
+import re
+
+from certver.models import Decision, Outcome
+from certver.sheet.schema import Dropdown, column_index
+
+A1 = re.compile(r"^'(?P<tab>(?:[^']|'')*)'!(?P<c1>[A-Z]+)(?P<r1>\d+):(?P<c2>[A-Z]+)(?P<r2>\d*)$")
+
+
+class FakeClassroom:
+    def __init__(self, courses, course_work, students, submissions):
+        self._courses, self._work = courses, course_work
+        self._students, self._subs = students, submissions
+
+    def courses(self):
+        return self._courses
+
+    def course_work(self, course_id):
+        return self._work.get(course_id, [])
+
+    def students(self, course_id):
+        return self._students.get(course_id, {})
+
+    def turned_in(self, course_id, course_work_id):
+        return [
+            s for s in self._subs.get((course_id, course_work_id), []) if s.state == "TURNED_IN"
+        ]
+
+
+class FakeSheet:
+    """Tabs are lists of rows; row 1 is index 0."""
+
+    def __init__(self, tabs: dict[str, list[list[str]]], outcomes, reasons):
+        self.data = tabs
+        self.dropdown_values = (outcomes, reasons)
+        self.writes: list[list[tuple[str, list[list[str]]]]] = []
+
+    def tabs(self):
+        return list(self.data)
+
+    def read(self, range_a1):
+        m = A1.match(range_a1)
+        tab = m["tab"].replace("''", "'")
+        c1, c2 = column_index(m["c1"]), column_index(m["c2"])
+        r1 = int(m["r1"])
+        rows = [r[c1 : c2 + 1] for r in self.data[tab][r1 - 1 :]]
+        while rows and not any(rows[-1]):
+            rows.pop()
+        return rows
+
+    def batch_read(self, ranges):
+        return [self.read(r) for r in ranges]
+
+    def write(self, data):
+        self.writes.append(data)
+        count = 0
+        for range_a1, rows in data:
+            m = A1.match(range_a1)
+            tab, start = m["tab"].replace("''", "'"), int(m["r1"])
+            sheet = self.data[tab]
+            for i, row in enumerate(rows):
+                while len(sheet) < start + i:
+                    sheet.append([])
+                sheet[start + i - 1] = row
+                count += 1
+        return count
+
+    def dropdowns(self, tab, row, columns):
+        outcomes, reasons = self.dropdown_values
+        return {
+            columns[0]: Dropdown(kind="ONE_OF_LIST", values=tuple(outcomes)),
+            columns[1]: Dropdown(kind="ONE_OF_LIST", values=tuple(reasons)),
+        }
+
+
+class FakeVerifier:
+    def __init__(self, outcome=Outcome.PASS, reason=None, error=None):
+        self.calls = 0
+        self._decision = Decision(
+            outcome=outcome, reason_code=reason, comment="Please resubmit." if reason else None
+        )
+        self._error = error
+        self.seen: list[str] = []
+
+    def verify(self, attachments, learner, assignment_title):
+        self.calls += 1
+        self.seen.append(learner.full_name)
+        if self._error:
+            raise self._error
+        return self._decision
