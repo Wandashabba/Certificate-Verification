@@ -1,7 +1,9 @@
 """`certver scan`: read Classroom, verify submissions, log results in the tracker.
 
-Classroom is only ever read. The tracker is written once per run, in one batch,
-after every check has passed, and never in dry-run mode.
+The tracker is written once per run, in one batch, never in dry-run mode. Only after
+that write succeeds does Cert Ver grade and return Pass/Fail submissions in Classroom,
+and only on assignments it created (Google allows nothing else). Logging first means
+every grade has a row; a grade that fails to apply is retried on the next run.
 """
 
 import os
@@ -15,7 +17,6 @@ from typing import Protocol
 from googleapiclient.errors import HttpError
 from pydantic import BaseModel, Field
 
-from certver import __version__
 from certver.models import Course, CourseWork, Decision, Learner, Outcome, Submission
 from certver.rules import Rules
 from certver.selection.rules import (
@@ -37,7 +38,7 @@ from certver.sheet.tracker import (
 )
 from certver.verify.matching import normalize
 from certver.verify.submission import BudgetExhausted
-from certver.verify.vision import PROMPT_VERSION, TransientExtractionError
+from certver.verify.vision import TransientExtractionError
 
 HAND_LOGGED_IDENTITY = ("classroom", "course", "learner")
 
@@ -47,6 +48,9 @@ class ClassroomSource(Protocol):
     def course_work(self, course_id: str) -> list[CourseWork]: ...
     def students(self, course_id: str) -> dict[str, Learner]: ...
     def turned_in(self, course_id: str, course_work_id: str) -> list[Submission]: ...
+    def grade_and_return(
+        self, course_id: str, course_work_id: str, submission_id: str, grade: int
+    ) -> None: ...
 
 
 class Tracker(Protocol):
@@ -108,6 +112,17 @@ class IssueRow(BaseModel):
         }
 
 
+class GradeJob(BaseModel):
+    """A Pass/Fail to apply in Classroom: grade, then return to the learner."""
+
+    course_id: str
+    course_work_id: str
+    submission_id: str
+    grade: int
+    label: str  # "<learner>: <assignment>" for messages
+    from_sheet: bool = False  # applied from the sheet's Outcome (e.g. a resolved Needs review)
+
+
 class RunReport(BaseModel):
     dry_run: bool
     rows: list[LogRow] = Field(default_factory=list)
@@ -120,6 +135,8 @@ class RunReport(BaseModel):
     stopped_early: str | None = None
     model_calls: int = 0
     rows_written: int = 0
+    to_grade: list[GradeJob] = Field(default_factory=list)
+    graded: int = 0
 
 
 def scan(
@@ -148,7 +165,7 @@ def scan(
     if errors:
         raise ConfigError("; ".join(errors))
 
-    courses = [c for c in classroom.courses() if _wanted(c, classroom_filter)]
+    courses = [c for c in classroom.courses() if course_wanted(c, classroom_filter)]
     course_tab, mapping_errors = map_courses(courses, entries, tabs, cfg.marking_log_tab_match)
     report.errors.extend(mapping_errors)
     unlisted = sum(not any(course_matches(c, e.classroom) for e in entries) for c in courses)
@@ -175,14 +192,31 @@ def scan(
         report.stopped_early = str(exc)
     report.model_calls = verifier.calls
 
-    # 5. Write.
-    if not dry_run and (report.rows or report.issues):
+    # 5. Write, then grade: every grade gets its sheet row first.
+    if not dry_run and (report.rows or report.issues or report.to_grade):
         with _run_lock(lock_file):
-            report.rows_written = _write(tracker, report, layouts, issues_layout)
+            if report.rows or report.issues:
+                report.rows_written = _write(tracker, report, layouts, issues_layout)
+            _grade(classroom, report)
     return report
 
 
-def _wanted(course: Course, filters: list[str] | None) -> bool:
+def _grade(classroom: ClassroomSource, report: RunReport) -> None:
+    for job in report.to_grade:
+        try:
+            classroom.grade_and_return(
+                job.course_id, job.course_work_id, job.submission_id, job.grade
+            )
+            report.graded += 1
+        except HttpError as exc:
+            # The row is logged; next run the submission is still turned in, so it's retried.
+            report.errors.append(
+                f"Could not grade {job.label} in Classroom (HTTP {exc.resp.status}); "
+                "will retry next run"
+            )
+
+
+def course_wanted(course: Course, filters: list[str] | None) -> bool:
     if not filters:
         return True
     return any(f == course.id or normalize(f) in normalize(course.name) for f in filters)
@@ -293,8 +327,11 @@ def _scan_submission(
     if selection.action is not Action.CHECK:
         report.skipped[selection.reason] += 1
         return
+    auto = rules.grades.auto_grade_and_return and cw.created_by_certver
     if sub.key in state.keys:
         report.already_logged += 1
+        if auto:
+            _grade_from_sheet(cw, sub, students, state, rules, report)
         return
     learner = students.get(sub.user_id)
     if learner is None:
@@ -313,6 +350,8 @@ def _scan_submission(
         return
 
     values = rules.sheet_values
+    if auto and decision.outcome is not Outcome.NEEDS_REVIEW:
+        report.to_grade.append(_grade_job(sub, cw, learner.full_name, decision.outcome, rules))
     report.rows.append(
         LogRow(
             tab=tab,
@@ -325,25 +364,78 @@ def _scan_submission(
             outcome_value=values.outcomes[decision.outcome.value],
             reason_code=decision.reason_code,
             reason_value=values.reasons.get(decision.reason_code) if decision.reason_code else None,
-            notes=build_notes(decision, selection.kind, sub.draft_grade, rules),
+            notes=build_notes(decision, selection.kind, sub.draft_grade, rules, auto=auto),
         )
     )
 
 
+def _grade_job(
+    sub: Submission,
+    cw: CourseWork,
+    learner: str,
+    outcome: Outcome,
+    rules: Rules,
+    from_sheet: bool = False,
+) -> GradeJob:
+    return GradeJob(
+        course_id=sub.course_id,
+        course_work_id=sub.course_work_id,
+        submission_id=sub.id,
+        grade=rules.grades.pass_ if outcome is Outcome.PASS else rules.grades.fail,
+        label=f"{learner}: {cw.title}",
+        from_sheet=from_sheet,
+    )
+
+
+def _grade_from_sheet(
+    cw: CourseWork,
+    sub: Submission,
+    students: dict[str, Learner],
+    state: TabState,
+    rules: Rules,
+    report: RunReport,
+) -> None:
+    """A logged submission that's still turned in: apply the sheet's Outcome if Pass or Fail.
+
+    This covers a grade that failed to apply on an earlier run, and a marker resolving a
+    Needs review row by changing its Outcome to Pass or Fail.
+    """
+    by_value = {value: Outcome(code) for code, value in rules.sheet_values.outcomes.items()}
+    outcome = by_value.get(state.outcomes.get(sub.key, ""))
+    if outcome in (Outcome.PASS, Outcome.FAIL):
+        learner = students.get(sub.user_id)
+        name = learner.full_name if learner else sub.user_id
+        report.to_grade.append(_grade_job(sub, cw, name, outcome, rules, from_sheet=True))
+
+
 def build_notes(
-    decision: Decision, kind: CheckKind | None, draft_grade: float | None, rules: Rules
+    decision: Decision,
+    kind: CheckKind | None,
+    draft_grade: float | None,
+    rules: Rules,
+    auto: bool = False,
 ) -> str:
-    parts: list[str] = []
+    """Notes cell: the grade, every check's result, then the learner comment."""
+    if decision.outcome is Outcome.NEEDS_REVIEW:
+        grade = "Grade: marker decides"
+        if auto:
+            grade += " (set Outcome to Pass or Fail; Cert Ver grades and returns it next run)"
+    else:
+        points = rules.grades.pass_ if decision.outcome is Outcome.PASS else rules.grades.fail
+        grade = f"Grade {points}"
+        if auto:
+            grade += " (Cert Ver grades and returns it in Classroom)"
+    parts = [grade]
+    if decision.checks:
+        parts.append(f"Checks: {decision.checks}")
+    if decision.notes:
+        parts.append("Needs review: " + "; ".join(decision.notes))
     if decision.comment:
         parts.append(f"Suggested comment: {decision.comment}")
-    if decision.notes:
-        label = "Needs review" if decision.outcome is Outcome.NEEDS_REVIEW else "Seen"
-        parts.append(f"{label}: " + "; ".join(decision.notes))
     if draft := draft_note(kind, draft_grade, decision.outcome, rules):
         parts.append(draft)
     if kind is CheckKind.RESUBMISSION:
         parts.append("Resubmission")
-    parts.append(f"certver {__version__}/{PROMPT_VERSION}")
     return " | ".join(parts)
 
 

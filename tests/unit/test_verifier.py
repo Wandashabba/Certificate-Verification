@@ -65,7 +65,7 @@ def test_inaccessible_file_needs_review(tmp_path):
     verifier, _ = _verifier(tmp_path, fetch=fetch)
     decision = verifier.verify((FILE,), learner(), TITLE)
     assert decision.outcome is Outcome.NEEDS_REVIEW
-    assert "not accessible" in decision.notes[0]
+    assert "not accessible" in decision.checks
 
 
 def test_drive_outage_propagates(tmp_path):

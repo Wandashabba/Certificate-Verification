@@ -9,9 +9,20 @@ A1 = re.compile(r"^'(?P<tab>(?:[^']|'')*)'!(?P<c1>[A-Z]+)(?P<r1>\d+):(?P<c2>[A-Z
 
 
 class FakeClassroom:
-    def __init__(self, courses, course_work, students, submissions):
+    def __init__(self, courses, course_work, students, submissions, grade_error=None):
         self._courses, self._work = courses, course_work
         self._students, self._subs = students, submissions
+        self.grade_error = grade_error
+        self.graded: dict[str, int] = {}  # submission id -> grade set and returned
+
+    def grade_and_return(self, course_id, course_work_id, submission_id, grade):
+        if self.grade_error:
+            raise self.grade_error
+        subs = self._subs[(course_id, course_work_id)]
+        for i, s in enumerate(subs):
+            if s.id == submission_id:
+                subs[i] = s.model_copy(update={"state": "RETURNED", "assigned_grade": grade})
+        self.graded[submission_id] = grade
 
     def courses(self):
         return self._courses

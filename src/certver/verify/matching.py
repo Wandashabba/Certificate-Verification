@@ -28,40 +28,40 @@ def name_verdict(
     given_name: str, family_name: str, seen: str | None, th: Thresholds
 ) -> tuple[Verdict, str]:
     if not seen or not normalize(seen):
-        return Verdict.NO_EVIDENCE, "no name visible"
+        return Verdict.NO_EVIDENCE, "Name not visible"
     seen_tokens = normalize(seen).split()
     given = _part_score(given_name, seen_tokens)
     family = _part_score(family_name, seen_tokens)
-    detail = f"name seen {seen!r} (first {given:.0f}, surname {family:.0f})"
     if given >= th.name_yes and family >= th.name_yes:
-        return Verdict.YES, detail
+        return Verdict.YES, "Name matches"
     if given < th.name_no and family < th.name_no:
-        return Verdict.NO, detail
-    return Verdict.UNCLEAR, detail
+        return Verdict.NO, f"Name is different: “{seen.strip()}”"
+    return Verdict.UNCLEAR, f"Name unclear: “{seen.strip()}”"
 
 
 def course_verdict(
     expected_titles: list[str], seen_titles: list[str], th: Thresholds
 ) -> tuple[Verdict, str]:
-    seen = [normalize(s) for s in seen_titles if normalize(s)]
+    seen = [s.strip() for s in seen_titles if normalize(s)]
     if not seen:
-        return Verdict.NO_EVIDENCE, "no course title visible"
+        return Verdict.NO_EVIDENCE, "Course not visible"
     expected = [normalize(e) for e in expected_titles if normalize(e)]
-    best_score, best_seen = max((fuzz.token_set_ratio(e, s), s) for e in expected for s in seen)
-    detail = f"course seen {best_seen!r} (score {best_score:.0f})"
+    best_score, best_seen = max(
+        (fuzz.token_set_ratio(e, normalize(s)), s) for e in expected for s in seen
+    )
     if best_score >= th.course_yes:
-        return Verdict.YES, detail
+        return Verdict.YES, "Course matches"
     if best_score < th.course_no:
-        return Verdict.NO, detail
-    return Verdict.UNCLEAR, detail
+        return Verdict.NO, f"Course is different: “{best_seen}”"
+    return Verdict.UNCLEAR, f"Course unclear: “{best_seen}”"
 
 
 def completion_verdict(extraction: Extraction) -> tuple[Verdict, str]:
     evidence = extraction.completion_evidence
     if evidence and not extraction.in_progress_evidence:
-        return Verdict.YES, "completed: " + ", ".join(evidence)
+        return Verdict.YES, "Completion shown"
     if extraction.in_progress_evidence and not evidence:
-        return Verdict.NO, "shows the course in progress"
+        return Verdict.NO, "Course not finished yet"
     if not evidence:
-        return Verdict.NO_EVIDENCE, "no completion shown"
-    return Verdict.UNCLEAR, "shows both completion and in-progress signs"
+        return Verdict.NO_EVIDENCE, "Completion not shown"
+    return Verdict.UNCLEAR, "Completion unclear: shows both completed and in progress"

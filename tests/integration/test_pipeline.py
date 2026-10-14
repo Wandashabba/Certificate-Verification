@@ -113,7 +113,8 @@ def test_fail_row_has_reason_and_comment():
     _scan(_classroom(), sheet, FakeVerifier(Outcome.FAIL, "name_not_visible"))
     row = sheet.data[LOG][3]
     assert row[4:6] == ["Fail", "Name not visible"]
-    assert row[6].startswith("Suggested comment: Please resubmit.")
+    assert row[6].startswith("Grade 0 | ")
+    assert "Suggested comment: Please resubmit." in row[6]
 
 
 def test_dry_run_writes_nothing():

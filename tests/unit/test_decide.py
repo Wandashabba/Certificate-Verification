@@ -89,3 +89,41 @@ def test_assess_end_to_end_from_extraction():
     assert (a.name, a.course, a.completion) == (Verdict.YES, Verdict.YES, Verdict.YES)
     a = assess("x.png", extraction(document_kind="unreadable"), learner(), [TITLE], RULES)
     assert a.problem == "file unreadable"
+
+
+def test_every_failed_check_is_listed_and_commented():
+    a = assessment(
+        name=Verdict.NO_EVIDENCE,
+        course=Verdict.NO,
+        completion=Verdict.NO_EVIDENCE,
+        name_detail="Name not visible",
+        course_detail="Course is different: “ABAP”",
+        completion_detail="Completion not shown",
+    )
+    d = decide([a], TITLE, RULES)
+    assert d.outcome is Outcome.FAIL
+    assert d.reason_code == "course_mismatch"  # a clear mismatch outranks missing evidence
+    assert d.checks == (
+        "✗ Name not visible · ✗ Course is different: “ABAP” · ✗ Completion not shown"
+    )
+    assert "different course" in d.comment
+    assert "name isn't visible" in d.comment
+    assert "doesn't show as completed" in d.comment
+
+
+def test_pass_lists_all_checks_as_passed():
+    a = assess("shot.png", extraction(), learner(), [TITLE], RULES)
+    d = decide([a], TITLE, RULES)
+    assert d.checks == "✓ Name matches · ✓ Course matches · ✓ Completion shown"
+
+
+def test_unclear_check_is_marked_with_a_question_mark():
+    a = assess("x.png", extraction(person_name_text="Thandi N."), learner(), [TITLE], RULES)
+    d = decide([a], TITLE, RULES)
+    assert d.outcome is Outcome.NEEDS_REVIEW
+    assert d.checks.startswith("? Name unclear: “Thandi N.”")
+    assert d.notes == ("Name unclear",)
+
+
+def test_no_attachment_says_nothing_was_checked():
+    assert decide([], TITLE, RULES).checks == "No attachment: nothing to check"

@@ -64,6 +64,10 @@ sheet_values:
 grades:
   pass: 100
   fail: 0
+  # Grade and return Pass/Fail automatically in Classroom, on assignments made with
+  # `certver assignment create`. Needs review is never auto-graded. Assignments teachers
+  # made in Classroom can't be graded by an app (Google's rule) and stay sheet-only.
+  auto_grade_and_return: true
 
 # Suggested private comments, written to Notes for Fails.
 comments:

@@ -6,6 +6,8 @@ from certver.verify.matching import completion_verdict, course_verdict, name_ver
 
 LENIENCY = {Outcome.PASS: 2, Outcome.NEEDS_REVIEW: 1, Outcome.FAIL: 0}
 POOR_QUALITY = {"cropped", "blurry", "phone_photo_of_screen"}
+CHECK_LABELS = (("name", "Name"), ("course", "Course"), ("completion", "Completion"))
+MARK = {Verdict.YES: "✓", Verdict.NO: "✗", Verdict.NO_EVIDENCE: "✗", Verdict.UNCLEAR: "?"}
 
 
 def assess(
@@ -26,13 +28,22 @@ def assess(
         image_quality=extraction.image_quality,
         looks_edited=extraction.looks_edited,
         problem=problem,
-        detail="; ".join(d for d in (name_detail, course_detail, completion_detail) if d),
+        name_detail=name_detail,
+        course_detail=course_detail,
+        completion_detail=completion_detail,
+    )
+
+
+def checks_line(a: Assessment) -> str:
+    """Every check's result for one attachment, e.g. "✗ Name not visible · ✓ Course matches"."""
+    return " · ".join(
+        f"{MARK[getattr(a, field)]} {getattr(a, field + '_detail')}" for field, _ in CHECK_LABELS
     )
 
 
 def decide(assessments: list[Assessment], assignment_title: str, rules: Rules) -> Decision:
     if not assessments:
-        return _fail("no_attachment", assignment_title, rules)
+        return _fail(["no_attachment"], assignment_title, rules, "No attachment: nothing to check")
 
     decisions = [_decide_one(a, assignment_title, rules) for a in assessments]
     for decision in decisions:
@@ -51,6 +62,7 @@ def decide(assessments: list[Assessment], assignment_title: str, rules: Rules) -
     if split_evidence:
         return Decision(
             outcome=Outcome.NEEDS_REVIEW,
+            checks=" | ".join(f"[{a.attachment_title}] {checks_line(a)}" for a in assessable),
             notes=("Evidence split across screenshots: no single attachment shows all three",),
         )
 
@@ -64,41 +76,53 @@ def decide(assessments: list[Assessment], assignment_title: str, rules: Rules) -
 def _decide_one(a: Assessment, assignment_title: str, rules: Rules) -> Decision:
     where = f"[{a.attachment_title}] " if a.attachment_title else ""
     if a.problem:
-        return Decision(outcome=Outcome.NEEDS_REVIEW, notes=(f"{where}{a.problem}",))
-    checks = {"name": a.name, "course": a.course, "completion": a.completion}
-    if Verdict.UNCLEAR in checks.values() or a.looks_edited:
-        unclear = [k for k, v in checks.items() if v is Verdict.UNCLEAR]
-        why = ", ".join(f"{k} unclear" for k in unclear)
+        return Decision(outcome=Outcome.NEEDS_REVIEW, checks=f"{where}Not checked: {a.problem}")
+    line = checks_line(a)
+    verdicts = {"name": a.name, "course": a.course, "completion": a.completion}
+    if Verdict.UNCLEAR in verdicts.values() or a.looks_edited:
+        why = [
+            f"{label} unclear"
+            for field, label in CHECK_LABELS
+            if verdicts[field] is Verdict.UNCLEAR
+        ]
         if a.looks_edited:
-            why = ", ".join(filter(None, [why, "looks edited"]))
-        return Decision(outcome=Outcome.NEEDS_REVIEW, notes=(f"{where}{why}: {a.detail}",))
+            why.append("image looks edited")
+        return Decision(outcome=Outcome.NEEDS_REVIEW, checks=line, notes=(", ".join(why),))
 
+    failed = _failed_codes(a)
+    if failed:
+        return _fail(failed, assignment_title, rules, line)
+    return Decision(outcome=Outcome.PASS, checks=line)
+
+
+def _failed_codes(a: Assessment) -> list[str]:
+    """Reason codes for every failed check; the clearest problem first (it fills Reason)."""
+    mismatches, missing = [], []
     if a.name is Verdict.NO:
-        return _fail("name_mismatch", assignment_title, rules, a.detail)
+        mismatches.append("name_mismatch")
     if a.course is Verdict.NO:
-        return _fail("course_mismatch", assignment_title, rules, a.detail)
+        mismatches.append("course_mismatch")
     if a.completion is Verdict.NO:
-        return _fail("not_completed", assignment_title, rules, a.detail)
-
+        mismatches.append("not_completed")
     if a.name is Verdict.NO_EVIDENCE:
-        code = "image_quality" if a.image_quality in POOR_QUALITY else "name_not_visible"
-        return _fail(code, assignment_title, rules, a.detail)
+        missing.append("image_quality" if a.image_quality in POOR_QUALITY else "name_not_visible")
     if a.course is Verdict.NO_EVIDENCE:
-        return _fail("course_not_visible", assignment_title, rules, a.detail)
+        missing.append("course_not_visible")
     if a.completion is Verdict.NO_EVIDENCE:
-        return _fail("not_completed", assignment_title, rules, a.detail)
+        missing.append("not_completed")
+    return list(dict.fromkeys(mismatches + missing))
 
-    return Decision(outcome=Outcome.PASS)
 
-
-def _fail(code: str, assignment_title: str, rules: Rules, detail: str = "") -> Decision:
-    template = rules.comments.get(code, "")
-    comment = template.format(assignment=assignment_title) if template else None
+def _fail(codes: list[str], assignment_title: str, rules: Rules, checks: str) -> Decision:
+    """Fail with the first code as the Reason, and one comment covering every failed check."""
+    comments = [
+        rules.comments[c].format(assignment=assignment_title) for c in codes if c in rules.comments
+    ]
     return Decision(
         outcome=Outcome.FAIL,
-        reason_code=code,
-        comment=comment,
-        notes=(detail,) if detail else (),
+        reason_code=codes[0],
+        comment=" ".join(dict.fromkeys(comments)) or None,
+        checks=checks,
     )
 
 

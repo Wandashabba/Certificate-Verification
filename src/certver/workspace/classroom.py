@@ -1,4 +1,6 @@
-"""Read-only Classroom access."""
+"""Classroom access: reads everything; writes only grades/returns on Cert Ver's own assignments."""
+
+from datetime import date
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -36,7 +38,10 @@ def list_course_work(svc, course_id: str) -> list[CourseWork]:
                 courseWorkStates=["PUBLISHED"],
                 pageSize=100,
                 pageToken=token,
-                fields="nextPageToken,courseWork(id,courseId,title,workType,state,maxPoints)",
+                fields=(
+                    "nextPageToken,courseWork(id,courseId,title,workType,state,maxPoints,"
+                    "associatedWithDeveloper)"
+                ),
             )
         ),
         "courseWork",
@@ -85,6 +90,51 @@ def list_turned_in(svc, course_id: str, course_work_id: str) -> list[Submission]
     return [Submission.from_api(s) for s in submissions]
 
 
+def create_assignment(
+    svc,
+    course_id: str,
+    title: str,
+    description: str = "",
+    due: date | None = None,
+    publish: bool = True,
+    max_points: int = 100,
+) -> CourseWork:
+    """Create an assignment owned by this Cloud project, so Cert Ver may grade it."""
+    body: dict = {
+        "title": title,
+        "description": description,
+        "workType": "ASSIGNMENT",
+        "state": "PUBLISHED" if publish else "DRAFT",
+        "maxPoints": max_points,
+    }
+    if due:
+        body["dueDate"] = {"year": due.year, "month": due.month, "day": due.day}
+        body["dueTime"] = {"hours": 21, "minutes": 59}  # UTC = 23:59 in South Africa
+    created = execute(svc.courses().courseWork().create(courseId=course_id, body=body))
+    return CourseWork.model_validate(created)
+
+
+def grade_and_return(
+    svc, course_id: str, course_work_id: str, submission_id: str, grade: int
+) -> None:
+    """Set the final grade, then return the work to the learner."""
+    submissions = svc.courses().courseWork().studentSubmissions()
+    execute(
+        submissions.patch(
+            courseId=course_id,
+            courseWorkId=course_work_id,
+            id=submission_id,
+            updateMask="assignedGrade,draftGrade",
+            body={"assignedGrade": grade, "draftGrade": grade},
+        )
+    )
+    execute(
+        submissions.return_(
+            courseId=course_id, courseWorkId=course_work_id, id=submission_id, body={}
+        )
+    )
+
+
 def _paginate(make_request, items_key: str) -> list[dict]:
     items: list[dict] = []
     page_token = None
@@ -113,3 +163,8 @@ class GoogleClassroom:
 
     def turned_in(self, course_id: str, course_work_id: str) -> list[Submission]:
         return list_turned_in(self._svc, course_id, course_work_id)
+
+    def grade_and_return(
+        self, course_id: str, course_work_id: str, submission_id: str, grade: int
+    ) -> None:
+        grade_and_return(self._svc, course_id, course_work_id, submission_id, grade)

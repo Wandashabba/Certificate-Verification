@@ -136,6 +136,7 @@ class TabLayout(BaseModel):
 
 class TabState(BaseModel):
     keys: set[str]
+    outcomes: dict[str, str] = {}  # key -> Outcome cell as it is now (markers may edit it)
     hand_logged: set[tuple[str, ...]]  # normalised identity of rows without a key
     next_row: int
 
@@ -151,10 +152,18 @@ def read_tab_state(
         return row[i].strip() if i < len(row) else ""
 
     keys: set[str] = set()
+    outcomes: dict[str, str] = {}
     hand_logged: set[tuple[str, ...]] = set()
     for row in rows:
         if key := cell(row, "key"):
             keys.add(key)
+            if "outcome" in layout.columns:
+                outcomes[key] = cell(row, "outcome")
         elif identity and any(row):
             hand_logged.add(tuple(normalize(cell(row, f)) for f in identity))
-    return TabState(keys=keys, hand_logged=hand_logged, next_row=layout.first_row + len(rows))
+    return TabState(
+        keys=keys,
+        outcomes=outcomes,
+        hand_logged=hand_logged,
+        next_row=layout.first_row + len(rows),
+    )

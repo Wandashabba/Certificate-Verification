@@ -19,6 +19,7 @@ RUN_HEADERS = [
     "Issues logged",
     "Gemini calls",
     "Notes",
+    "Graded & returned",  # added after the first version; kept last so old rows still line up
 ]
 MAX_NOTES = 5
 
@@ -39,7 +40,7 @@ def run_row(
     status = run_status(report, failure)
     when = started.strftime("%Y-%m-%d %H:%M")
     if report is None:
-        return [when, f"{duration_s:.0f}", status, *[""] * 7, sanitize(failure or "")]
+        return [when, f"{duration_s:.0f}", status, *[""] * 7, sanitize(failure or ""), ""]
 
     notes = [failure] if failure else []
     if report.stopped_early:
@@ -63,6 +64,7 @@ def run_row(
         str(len(report.issues)),
         str(report.model_calls),
         sanitize(" | ".join(notes)),
+        str(report.graded),
     ]
 
 

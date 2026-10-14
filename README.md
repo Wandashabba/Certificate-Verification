@@ -1,6 +1,11 @@
 # Certificate Verification (Cert Ver)
 
-Checks learners' SAP course-completion submissions in Google Classroom and logs the results in the `SAP_Verification_Tracker_v3` sheet. **Cert Ver is read-only on Classroom.** A marker still grades (100 = Pass, 0 = Fail) and returns the work in Classroom.
+Checks learners' SAP course-completion submissions in Google Classroom and logs the results in the `SAP_Verification_Tracker_v3` sheet. On assignments Cert Ver created itself, it also grades (Pass = 100, Fail = 0) and returns the work. Needs review always waits for a marker. Google doesn't let any app grade assignments made in the Classroom website, so on those a marker grades as before.
+
+```sh
+uv run certver assignment create -c "Cohort A" --title "SAP Analytics Cloud Basics" --due 2026-11-30
+uv run certver assignment list -c "Cohort A"     # which assignments Cert Ver can grade
+```
 
 Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Business rules (skip lists, dropdown values, comments, thresholds): [config/rules.yaml](config/rules.yaml).
 
@@ -73,6 +78,8 @@ ALERT_EMAIL=you@umuzi.org ./deploy/deploy.sh             # needs gcloud + billin
 gcloud run jobs execute certver-scan --region africa-south1 --wait   # run once now
 ```
 
+Markers can also start a check from the tracker itself: a **Cert Ver → Run check now** menu, set up as described in [apps_script/README.md](apps_script/README.md).
+
 The script is safe to re-run: re-run it after `certver auth login` to upload a new token, or after changing `config/rules.yaml` (the rules are baked into the image).
 
 ## Development
@@ -80,6 +87,7 @@ The script is safe to re-run: re-run it after `certver auth login` to upload a n
 ```sh
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
+node --test apps_script/test/*.test.mjs        # the tracker's Cert Ver menu
 ```
 
 Secrets (`.env`, `secrets/`) and local run data (`.certver/`) are git-ignored. Never commit learner data.

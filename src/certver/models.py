@@ -29,6 +29,9 @@ class CourseWork(_Frozen):
     work_type: str = Field(default="ASSIGNMENT", alias="workType")
     state: str = "PUBLISHED"
     max_points: float | None = Field(default=None, alias="maxPoints")
+    alternate_link: str | None = Field(default=None, alias="alternateLink")
+    # True when this Cloud project created it: the only coursework Google lets us grade.
+    created_by_certver: bool = Field(default=False, alias="associatedWithDeveloper")
 
 
 class Learner(_Frozen):
@@ -197,11 +200,14 @@ class Assessment(_Frozen):
     image_quality: str = "clear"
     looks_edited: bool = False
     problem: str | None = None
-    detail: str = ""
+    name_detail: str = ""
+    course_detail: str = ""
+    completion_detail: str = ""
 
 
 class Decision(_Frozen):
     outcome: Outcome
     reason_code: str | None = None
     comment: str | None = None
+    checks: str | None = None  # every check's result, e.g. "✗ Name not visible · ✓ Course …"
     notes: tuple[str, ...] = ()

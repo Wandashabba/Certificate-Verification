@@ -19,7 +19,25 @@ def test_draft_note():
 
 
 def test_notes_for_needs_review():
-    d = Decision(outcome=Outcome.NEEDS_REVIEW, notes=("name unclear",))
+    d = Decision(outcome=Outcome.NEEDS_REVIEW, checks="? Name unclear", notes=("Name unclear",))
     notes = build_notes(d, CheckKind.BLANK, None, RULES)
-    assert notes.startswith("Needs review: name unclear")
-    assert "certver" in notes
+    assert notes == "Grade: marker decides | Checks: ? Name unclear | Needs review: Name unclear"
+
+
+def test_notes_for_fail_lead_with_grade_then_checks_then_comment():
+    d = Decision(
+        outcome=Outcome.FAIL,
+        reason_code="name_not_visible",
+        comment="Fix it.",
+        checks="✗ Name not visible · ✓ Course matches · ✓ Completion shown",
+    )
+    notes = build_notes(d, CheckKind.DRAFT_100, 100, RULES)
+    assert notes == (
+        "Grade 0 | Checks: ✗ Name not visible · ✓ Course matches · ✓ Completion shown"
+        " | Suggested comment: Fix it. | Draft 100: INCORRECT, should be 0"
+    )
+
+
+def test_notes_for_pass():
+    d = Decision(outcome=Outcome.PASS, checks="✓ Name matches")
+    assert build_notes(d, CheckKind.BLANK, None, RULES) == "Grade 100 | Checks: ✓ Name matches"

@@ -15,7 +15,7 @@ from certver import doctor as doctor_checks
 from certver.cache import ExtractionCache
 from certver.evaluate import load_cases, local_fetch, run_eval
 from certver.models import Outcome
-from certver.pipeline import ConfigError, RunReport, scan
+from certver.pipeline import ConfigError, RunReport, course_wanted, scan
 from certver.rules import Rules, load_rules
 from certver.settings import Settings, set_env_value
 from certver.sheet.runs import RUN_HEADERS, append_run, run_row
@@ -31,6 +31,11 @@ auth_app = typer.Typer(no_args_is_help=True, help="Google sign-in for the coordi
 app.add_typer(auth_app, name="auth")
 tracker_app = typer.Typer(no_args_is_help=True, help="Tracker spreadsheet utilities.")
 app.add_typer(tracker_app, name="tracker")
+assignment_app = typer.Typer(
+    no_args_is_help=True,
+    help="SAP assignments Cert Ver creates, so it can grade and return them in Classroom.",
+)
+app.add_typer(assignment_app, name="assignment")
 
 console = Console()
 
@@ -98,6 +103,84 @@ def tracker_add_runs_tab() -> None:
         return
     sheets.add_tab(svc, settings.tracker_spreadsheet_id, tab, RUN_HEADERS)
     console.print(f"[green]Added[/] the {tab!r} tab.")
+
+
+@assignment_app.command("create")
+def assignment_create(
+    classroom_name: Annotated[
+        str, typer.Option("--classroom", "-c", help="Classroom ID or part of its name.")
+    ],
+    title: Annotated[str, typer.Option(help="Assignment title, e.g. the SAP course name.")],
+    description: Annotated[str, typer.Option(help="Instructions for learners.")] = "",
+    due: Annotated[
+        str | None, typer.Option(help="Due date, YYYY-MM-DD (23:59 South African time).")
+    ] = None,
+    draft: Annotated[
+        bool, typer.Option("--draft", help="Create it as a draft instead of publishing.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Don't ask for confirmation.")] = False,
+) -> None:
+    """Create a 100-point assignment that Cert Ver is allowed to grade and return."""
+    settings = Settings()
+    svc = classroom.service(_credentials(settings))
+    course = _one_course(svc, classroom_name)
+    due_date = None
+    if due:
+        try:
+            due_date = datetime.strptime(due, "%Y-%m-%d").date()
+        except ValueError:
+            _fail(f"--due must look like 2026-11-30, not {due!r}")
+
+    state = "a draft" if draft else "published (learners see it straight away)"
+    console.print(f"Classroom: [bold]{course.name}[/]\nTitle: [bold]{title}[/]\nState: {state}")
+    if not yes and not typer.confirm("Create this assignment?"):
+        raise typer.Exit(1)
+    created = classroom.create_assignment(
+        svc, course.id, title, description, due_date, publish=not draft
+    )
+    console.print(f"[green]Created[/] {created.title} (100 points). Cert Ver will grade it.")
+    if created.alternate_link:
+        console.print(created.alternate_link)
+
+
+@assignment_app.command("list")
+def assignment_list(
+    classroom_name: Annotated[
+        str | None, typer.Option("--classroom", "-c", help="Classroom ID or part of its name.")
+    ] = None,
+) -> None:
+    """Show each assignment and whether Cert Ver can grade it."""
+    settings = Settings()
+    svc = classroom.service(_credentials(settings))
+    filters = [classroom_name] if classroom_name else None
+    table = Table()
+    for col in ("Classroom", "Assignment", "Points", "Graded by"):
+        table.add_column(col, overflow="fold")
+    for course in classroom.list_teaching_courses(svc):
+        if not course_wanted(course, filters):
+            continue
+        for cw in classroom.list_course_work(svc, course.id):
+            if cw.work_type != "ASSIGNMENT":
+                continue
+            points = f"{cw.max_points:g}" if cw.max_points else "Ungraded"
+            who = "[green]Cert Ver[/]" if cw.created_by_certver else "Marker (made in Classroom)"
+            table.add_row(course.name, cw.title, points, who)
+    console.print(table)
+
+
+def _credentials(settings: Settings):
+    try:
+        return auth.load_credentials(settings)
+    except auth.AuthError as exc:
+        _fail(str(exc))
+
+
+def _one_course(svc, name: str):
+    matches = [c for c in classroom.list_teaching_courses(svc) if course_wanted(c, [name])]
+    if len(matches) != 1:
+        found = ", ".join(c.name for c in matches) or "none"
+        _fail(f"--classroom {name!r} must match exactly one classroom (matched: {found}).")
+    return matches[0]
 
 
 @app.command()
@@ -294,6 +377,13 @@ def _print_report(report: RunReport) -> None:
     )
     if not report.dry_run:
         console.print(f"Rows written: {report.rows_written}")
+    if report.to_grade:
+        if report.dry_run:
+            console.print(f"Would grade and return in Classroom: {len(report.to_grade)}")
+        else:
+            console.print(
+                f"Graded and returned in Classroom: {report.graded} of {len(report.to_grade)}"
+            )
     if report.skipped:
         console.print(
             "Skipped: " + ", ".join(f"{k} ({n})" for k, n in report.skipped.most_common())

@@ -5,6 +5,8 @@
 # Manager secrets, two service accounts, an email alert on failed runs.
 #
 # Usage:  ALERT_EMAIL=you@umuzi.org ./deploy/deploy.sh
+#         RUN_CHECK_MEMBERS="user:a@umuzi.org,group:markers@umuzi.org" to let those people
+#         use the tracker's "Run check now" button (Cloud Run Invoker on the job only).
 # Needs:  gcloud signed in as a project owner/editor, billing enabled on the project,
 #         and a local `certver auth login` (secrets/token.json) plus .env.
 set -euo pipefail
@@ -14,6 +16,7 @@ REGION="${REGION:-africa-south1}"           # Johannesburg; use europe-west1 if 
 SCHEDULE="${SCHEDULE:-0 7,13 * * 1-5}"      # weekdays 07:00 and 13:00
 TIME_ZONE="${TIME_ZONE:-Africa/Johannesburg}"
 ALERT_EMAIL="${ALERT_EMAIL:?Set ALERT_EMAIL to the address that should get failure alerts}"
+RUN_CHECK_MEMBERS="${RUN_CHECK_MEMBERS:-}"
 
 JOB="certver-scan"
 RUNNER_SA="certver-runner@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -72,6 +75,16 @@ fi
 gcloud scheduler jobs "$verb" http "${JOB}-weekdays" --location "$REGION" \
   --schedule "$SCHEDULE" --time-zone "$TIME_ZONE" --uri "$RUN_URI" --http-method POST \
   --oauth-service-account-email "$SCHEDULER_SA"
+
+if [[ -n "$RUN_CHECK_MEMBERS" ]]; then
+  echo "==> \"Run check now\" access"
+  IFS=',' read -ra members <<< "$RUN_CHECK_MEMBERS"
+  for member in "${members[@]}"; do
+    gcloud run jobs add-iam-policy-binding "$JOB" --region "$REGION" \
+      --member="$member" --role=roles/run.invoker >/dev/null
+    echo "    $member"
+  done
+fi
 
 echo "==> Failure alert to ${ALERT_EMAIL}"
 CHANNEL="$(gcloud beta monitoring channels list \

@@ -1,7 +1,9 @@
 """OAuth for the coordinator account.
 
-Classroom scopes are all `.readonly`: the token itself cannot change grades,
-return status or assignment settings, whatever the code does.
+Courses and rosters are read-only. Coursework is writable so Cert Ver can create SAP
+assignments and grade and return them. Google only allows that on coursework this Cloud
+project created, so assignments teachers made in Classroom stay untouched (owner's
+decision, 2026-10-14).
 """
 
 import json
@@ -17,7 +19,7 @@ from certver.settings import Settings
 
 SCOPES: tuple[str, ...] = (
     "https://www.googleapis.com/auth/classroom.courses.readonly",
-    "https://www.googleapis.com/auth/classroom.coursework.students.readonly",
+    "https://www.googleapis.com/auth/classroom.coursework.students",
     "https://www.googleapis.com/auth/classroom.rosters.readonly",
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/spreadsheets",
@@ -25,8 +27,8 @@ SCOPES: tuple[str, ...] = (
 
 # Google may return a scope under an older, equivalent name.
 SCOPE_ALIASES: dict[str, frozenset[str]] = {
-    "https://www.googleapis.com/auth/classroom.coursework.students.readonly": frozenset(
-        {"https://www.googleapis.com/auth/classroom.student-submissions.students.readonly"}
+    "https://www.googleapis.com/auth/classroom.coursework.students": frozenset(
+        {"https://www.googleapis.com/auth/classroom.student-submissions.students"}
     ),
 }
 

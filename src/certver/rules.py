@@ -63,6 +63,7 @@ class SheetValues(_Strict):
 class Grades(_Strict):
     pass_: int = Field(alias="pass")
     fail: int
+    auto_grade_and_return: bool
 
 
 class Thresholds(_Strict):

@@ -9,7 +9,7 @@ Cert Ver is a Python CLI. It reads Google Classroom **read-only**, picks the sub
 
 Design principles:
 
-1. **Read-only on Classroom, by construction.** We request only `*.readonly` Classroom scopes, so the token cannot write even if the code has a bug.
+1. **Classroom writes are narrow.** Courses and rosters are read-only. Cert Ver writes in Classroom in only two ways: it creates SAP assignments (`certver assignment create`), and it grades and returns Pass/Fail submissions on **those** assignments. Google itself refuses grading on any coursework this Cloud project didn't create, so assignments teachers made stay untouched. *Changed 2026-10-14 at the owner's request; the original brief was read-only. See §4.6.*
 2. **The model extracts and code decides.** The vision model (Gemini) reports what it sees: the name, the course text and the completion evidence. Pass/Fail/Needs review is decided by deterministic, testable code. We never use a single "confidence" float from the model as the decision.
 3. **No silent Pass.** A Pass needs every check to be positively satisfied. Anything ambiguous becomes Needs review.
 4. **Idempotent.** Each row is keyed on a *submission turn-in*, not just a submission (see §5.3). Re-runs never duplicate rows.
@@ -98,13 +98,13 @@ flowchart TD
 | Scope | Why | Sensitivity |
 |---|---|---|
 | `classroom.courses.readonly` | List courses and read names | sensitive |
-| `classroom.coursework.students.readonly` | Coursework and **all** students' submissions (teacher view) | sensitive |
+| `classroom.coursework.students` | Read coursework and **all** students' submissions; create assignments; grade and return submissions on Cert Ver's own assignments | sensitive |
 | `classroom.rosters.readonly` | Student list and names for the name check | sensitive |
 | `classroom.profile.emails` (optional) | Only if we want emails in Notes or to disambiguate same-name learners | sensitive |
 | `drive.readonly` | Download attachment files owned by learners | **restricted** |
 | `spreadsheets` | Read validation and write rows in the existing tracker | sensitive |
 
-There are no Classroom write scopes. That makes the read-only constraint a property of the token, not just of the code. (The separate API rule, that grading is allowed only on coursework created by the same Cloud project, also means writes would fail anyway.)
+The only Classroom write scope is coursework. Courses and rosters stay read-only, and a test pins this. Google adds its own limit: grading and returning work only succeeds on coursework created by the same Cloud project (`associatedWithDeveloper`), so Cert Ver cannot change grades on assignments teachers made in Classroom, even by mistake.
 
 `drive.file` is *not* enough. It only covers files the app created or the user opened through a Picker, so it cannot read learner attachments or the existing tracker.
 
@@ -223,7 +223,7 @@ Model settings (Gemini API, `google-genai` SDK):
 - Temperature is left at the default, as Google recommends for Gemini 3-series models.
 - Before parsing, check the block reason and finish reason (`SAFETY`, `PROHIBITED_CONTENT`, `MAX_TOKENS`, …). A blocked or cut-off answer means Needs review.
 - SDK retries: 4 attempts with backoff. After that, 429/5xx/network errors count as *transient* (no row; retried next run). 401/403/404 (bad key, no access, unknown model) stop the run.
-- A frozen system prompt in `src/certver/prompts/verify_v1.md`. The prompt version is recorded in the cache key and Notes, so outcomes are traceable.
+- A frozen system prompt in `src/certver/prompts/verify_v1.md`. The prompt version is part of the cache key, so a prompt change never reuses old observations.
 - Live check on 2026-10-14 against synthetic screenshots: 4/4 correct, about 5 s per call.
 - Phase 2 can move scheduled runs to Gemini **Batch Mode** (cheaper, asynchronous).
 
@@ -275,6 +275,8 @@ if all three == YES                                → PASS (100)
 
 "Fail only if clearly wrong" applies to the *mismatch* cases. A mismatch must be a confident `NO` to fail, and a borderline mismatch becomes Needs review. Missing evidence (name not visible, no attachment) is a Fail, matching the example comments, because the learner can fix it by resubmitting.
 
+**Every check is reported, not just the first failure.** Each row's Notes shows all three results, for example `✓ Name matches · ✗ Course is different: “ABAP Programming for Beginners” · ✓ Completion shown` (✓ passed, ✗ failed, ? unclear). The Reason dropdown holds one value: the clearest problem, where a clear mismatch outranks missing evidence. The suggested comment covers **every** failed check, so the learner can fix everything in one resubmission.
+
 **Suggested private comments** are templates in `rules.yaml`, keyed by reason code and optionally refined by `image_quality`:
 
 | Reason code | Comment template |
@@ -289,7 +291,18 @@ if all three == YES                                → PASS (100)
 ### 4.5 Quality assurance
 
 - **Golden set:** about 50–100 real, anonymised past submissions with the human marker's verdict, stored outside git or encrypted (they contain personal data).
-- `certver eval` runs the pipeline on the set and reports a confusion matrix. **The go-live gate is zero false Passes**, with the Needs-review rate as the tuning target.
+- `certver eval` runs the pipeline on the set and reports a confusion matrix. **The go-live gate is zero false Passes**, with the Needs-review rate as the tuning target. With auto-grading on, this gate matters more: a false Pass is returned to the learner as 100 with no human step.
+
+### 4.6 Grading and returning in Classroom (owner's decision, 2026-10-14)
+
+Google lets an app grade and return work **only on coursework that the same Cloud project created**. So auto-grading works like this:
+
+- **Assignments:** `certver assignment create --classroom … --title …` creates a published, 100-point assignment owned by Cert Ver. `certver assignment list` shows which assignments Cert Ver can grade. Assignments teachers create in the Classroom website keep working as before: logged in the sheet only, graded by markers.
+- **Order on every live scan:** (1) verify, (2) write all rows to the tracker, (3) for each Pass/Fail on Cert Ver's own assignments, set `assignedGrade` and `draftGrade` to 100 or 0, then return the work. Logging first means every grade has an audit row.
+- **Needs review is never auto-graded.** The row's Notes tell the marker to set Outcome to Pass or Fail in the sheet. The next run reads that Outcome and grades and returns accordingly. This is also how a grading call that failed is retried: the row exists, the submission is still turned in, and the sheet's Outcome is applied.
+- **Comments:** the Classroom API cannot post private comments. Learners receive the grade without the suggested comment; the comment stays in the tracker for markers to pass on if needed.
+- **Switch:** `grades.auto_grade_and_return` in `rules.yaml` (default on). Dry runs never grade; they report how many would be graded.
+- **Reporting:** the CLI and the Runs tab ("Graded & returned") show how many were graded each run. Grading failures appear as errors, and the run is marked "Completed with errors".
 
 ---
 
@@ -314,7 +327,7 @@ if all three == YES                                → PASS (100)
 | D | Learner name | Roster full name |
 | E | Outcome | Mapped dropdown value: Pass / Fail / Needs review (confirmed in the dropdown; exact spelling is read from validation) |
 | F | Reason (if Fail) | Mapped dropdown value; blank for Pass |
-| G | Notes | Suggested private comment; draft-grade flag; reviewer hint; `certver vN` |
+| G | Notes | `Grade 100` / `Grade 0` / `Grade: marker decides`, then every check's result, what needs review, the suggested private comment, the draft-grade flag and "Resubmission" |
 | H | *(hidden)* `certver_key` | Idempotency key (see below; hidden column approved) |
 
 ### 5.3 Idempotency
@@ -455,6 +468,7 @@ flowchart LR
 - **Run report:** a **Runs** tab gets one row per live run: start time, duration, status (OK / Completed with errors / Stopped early / Failed), checked, Pass/Fail/Needs review counts, already logged, issues, Gemini calls, and notes (the first errors). Failed runs are recorded too, as far as the tracker is reachable. Add the tab with `certver tracker add-runs-tab`.
 - **Alerting:** `scan` exits non-zero on a failure or any per-submission error. That fails the Cloud Run execution, and a Cloud Monitoring policy emails `ALERT_EMAIL`. A revoked or expired Google token shows up this way: re-run `certver auth login` locally, then `deploy/deploy.sh` to upload it.
 - **State:** each execution starts with an empty cache. That's fine, because already-logged turn-ins are skipped using the sheet keys before any Gemini call. Don't run a local live scan during a scheduled run: the run lock is per machine. The re-read of keys just before writing guards against most overlaps.
+- **"Run check now" button:** an Apps Script menu in the tracker (`apps_script/`) starts the same Cloud Run job through the Cloud Run API, as the person clicking. Only people granted Cloud Run Invoker on the job (`RUN_CHECK_MEMBERS` in `deploy/deploy.sh`) can start a check. It refuses to start while an execution is still running. That also avoids two runs writing to the tracker at once, because the scan's own lock only covers one machine.
 - **Deferred:** Gemini batch mode. Volumes are small and sequential calls are fine; batch would add up-to-24 h latency.
 
 ### Phase 3: review UI (only if needed)
@@ -480,6 +494,7 @@ Answers will be folded back into this document and `rules.yaml`.
 | 2b | Coordinator account | **`Wandile.shabangu@umuzi.org`** (set as `GOOGLE_ACCOUNT` in `.env`) |
 | 11 | POPIA | **Approved** by the project owner (data-processing authority) on 2026-10-14: learner names and submission images may be sent to an AI API for verification (originally Anthropic; **switched to the Google Gemini API on 2026-10-14**, see Q11b). Downloaded files are not kept after verification |
 | 11b | Gemini tier | **Paid tier only** (project owner, 2026-10-14). Learner data may be sent to Gemini for verification, but **not** through the free tier. The key's Google Cloud project must have billing enabled (AI Studio shows the tier per key). On the paid tier Google does not use the content to improve its products. **Confirmed by the owner (2026-10-14): the key in use is on the paid tier** |
+| 15 | Grading in Classroom | **Grade and return automatically** (owner, 2026-10-14), replacing the original read-only rule. Possible only on assignments Cert Ver creates; Needs review is never auto-graded (§4.6) |
 | 6 | Draft grade other than 100 | Implied by binary grading: draft 0 is checked and flagged like draft 100; any other draft is flagged as invalid (§3.2) |
 
 ### Still open
