@@ -479,7 +479,7 @@ Answers will be folded back into this document and `rules.yaml`.
 | 4 | Multiple attachments | Left to the architect: one attachment must carry all three proofs; evidence split across attachments → Needs review (§4.4) |
 | 2b | Coordinator account | **`Wandile.shabangu@umuzi.org`** (set as `GOOGLE_ACCOUNT` in `.env`) |
 | 11 | POPIA | **Approved** by the project owner (data-processing authority) on 2026-10-14: learner names and submission images may be sent to an AI API for verification (originally Anthropic; **switched to the Google Gemini API on 2026-10-14**, see Q11b). Downloaded files are not kept after verification |
-| 11b | Gemini tier | **Paid tier only** (project owner, 2026-10-14). Learner data may be sent to Gemini for verification, but **not** through the free tier. The key's Google Cloud project must have billing enabled (AI Studio shows the tier per key). On the paid tier Google does not use the content to improve its products |
+| 11b | Gemini tier | **Paid tier only** (project owner, 2026-10-14). Learner data may be sent to Gemini for verification, but **not** through the free tier. The key's Google Cloud project must have billing enabled (AI Studio shows the tier per key). On the paid tier Google does not use the content to improve its products. **Confirmed by the owner (2026-10-14): the key in use is on the paid tier** |
 | 6 | Draft grade other than 100 | Implied by binary grading: draft 0 is checked and flagged like draft 100; any other draft is flagged as invalid (§3.2) |
 
 ### Still open
