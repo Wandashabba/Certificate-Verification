@@ -11,6 +11,8 @@ tracker:
     classroom_header: "Classroom"   # header text (case-insensitive, partial match)
     marker_header: "Marker"
   issues_tab: "Issues"
+  # One row per live run (Phase 2). Add it with `certver tracker add-runs-tab`.
+  runs_tab: "Runs"
   # TODO: confirm the Issues tab layout with `certver doctor`.
   issues_first_data_row: 2
   issues_columns:

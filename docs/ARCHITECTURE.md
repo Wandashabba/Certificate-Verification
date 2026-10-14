@@ -1,6 +1,6 @@
 # Cert Ver — Architecture
 
-> Status: **APPROVED** (2026-10-14). Phase 1 built. Live sign-in, Gemini and a sandbox tracker verified with `doctor`; waiting for classroom access before the first real scan.
+> Status: **APPROVED** (2026-10-14). Phase 1 built and verified live against a sandbox tracker (waiting for classroom access). Phase 2 (scheduling, Runs report, alerting) built and container-tested; not yet deployed.
 > Scope: Phase 1 in detail, with Phases 2–3 sketched.
 
 ## 0. Summary
@@ -438,10 +438,24 @@ Testing approach: the Google and Gemini clients sit behind small `Protocol` inte
 
 ### Phase 2: scheduling and reporting
 
-- Cloud Run Job on a schedule (e.g. weekdays 07:00 and 13:00 SAST); DWD service account if approved.
-- Batch API for verifications (async, cheaper).
-- Run report (email, or a "Runs" summary tab): counts per marker, Needs-review backlog, ungraded issues, errors.
-- Alerting on failed runs and on token expiry.
+*Status: built and tested locally (2026-10-14); not yet deployed.*
+
+```mermaid
+flowchart LR
+    SCH["Cloud Scheduler<br/>weekdays 07:00 & 13:00 SAST"] -->|run| JOB["Cloud Run Job<br/>certver scan"]
+    SM["Secret Manager<br/>Google token · Gemini key"] --> JOB
+    JOB --> CL[Classroom / Drive<br/>read-only]
+    JOB --> GEM[Gemini API]
+    JOB --> TR["Tracker<br/>Marking logs · Issues · Runs"]
+    JOB -->|exit ≠ 0| MON["Cloud Monitoring<br/>email alert"]
+```
+
+- **Job:** the same `certver scan` CLI, packaged by `Dockerfile` and deployed by `deploy/deploy.sh` (Cloud Build from source). One task, no automatic retries (the next scheduled run is the retry), 1 h timeout. Region `africa-south1` (Johannesburg) by default.
+- **Identity:** still Wandile's OAuth refresh token, stored in Secret Manager and mounted read-only. Only the `certver-runner` service account can read it. Google refresh tokens don't rotate, so a read-only file works. DWD stays a later option if a Workspace admin approves it.
+- **Run report:** a **Runs** tab gets one row per live run: start time, duration, status (OK / Completed with errors / Stopped early / Failed), checked, Pass/Fail/Needs review counts, already logged, issues, Gemini calls, and notes (the first errors). Failed runs are recorded too, as far as the tracker is reachable. Add the tab with `certver tracker add-runs-tab`.
+- **Alerting:** `scan` exits non-zero on a failure or any per-submission error. That fails the Cloud Run execution, and a Cloud Monitoring policy emails `ALERT_EMAIL`. A revoked or expired Google token shows up this way: re-run `certver auth login` locally, then `deploy/deploy.sh` to upload it.
+- **State:** each execution starts with an empty cache. That's fine, because already-logged turn-ins are skipped using the sheet keys before any Gemini call. Don't run a local live scan during a scheduled run: the run lock is per machine. The re-read of keys just before writing guards against most overlaps.
+- **Deferred:** Gemini batch mode. Volumes are small and sequential calls are fine; batch would add up-to-24 h latency.
 
 ### Phase 3: review UI (only if needed)
 

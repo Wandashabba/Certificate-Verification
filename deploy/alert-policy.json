@@ -1,0 +1,21 @@
+{
+  "displayName": "Cert Ver scan failed",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Cloud Run job execution failed",
+      "conditionThreshold": {
+        "filter": "resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"__JOB__\" AND metric.type = \"run.googleapis.com/job/completed_execution_count\" AND metric.labels.result = \"failed\"",
+        "aggregations": [{ "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_SUM" }],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s"
+      }
+    }
+  ],
+  "notificationChannels": ["__CHANNEL__"],
+  "documentation": {
+    "content": "A Cert Ver scan failed or finished with errors. Check the Runs tab in the tracker for the summary, and the Cloud Run job logs for details. If the Google sign-in was revoked, run `certver auth login` locally and re-run deploy/deploy.sh to upload the new token.",
+    "mimeType": "text/markdown"
+  }
+}

@@ -1,0 +1,12 @@
+# Never send secrets or local state to the build context.
+.env
+secrets/
+.certver/
+.venv/
+.git/
+tests/
+docs/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.csv

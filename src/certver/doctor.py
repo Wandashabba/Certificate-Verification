@@ -141,6 +141,10 @@ def _check_tracker(
 
     if cfg.my_classrooms_tab in tabs:
         yield _check_mapping(svc, sid, rules, tabs, courses)
+    if cfg.runs_tab in tabs:
+        yield Check(f"Tab '{cfg.runs_tab}'", "ok", "live runs are recorded here")
+    else:
+        yield Check(f"Tab '{cfg.runs_tab}'", "warn", "missing; run `certver tracker add-runs-tab`")
 
     cols = cfg.columns
     for tab in log_tabs:

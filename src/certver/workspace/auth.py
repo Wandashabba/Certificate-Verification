@@ -83,7 +83,12 @@ def load_credentials(settings: Settings) -> Credentials:
             raise AuthError(
                 f"Token refresh failed ({exc}). Run `certver auth login` again."
             ) from exc
-        _save(creds, token_file)
+        try:
+            _save(creds, token_file)
+        except OSError:
+            # Read-only mount (e.g. a Secret Manager volume on Cloud Run). Google refresh
+            # tokens don't rotate, so the stored file stays valid without saving.
+            pass
     return creds
 
 

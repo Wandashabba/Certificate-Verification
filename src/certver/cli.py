@@ -18,6 +18,7 @@ from certver.models import Outcome
 from certver.pipeline import ConfigError, RunReport, scan
 from certver.rules import Rules, load_rules
 from certver.settings import Settings, set_env_value
+from certver.sheet.runs import RUN_HEADERS, append_run, run_row
 from certver.verify.submission import Verifier
 from certver.verify.vision import Extractor, FatalExtractionError, make_client
 from certver.workspace import auth, classroom, drive, sheets
@@ -79,6 +80,26 @@ def tracker_create_sandbox(
     console.print("Next: fill in [bold]My Classrooms[/], then run [bold]certver doctor[/].")
 
 
+@tracker_app.command("add-runs-tab")
+def tracker_add_runs_tab() -> None:
+    """Add the Runs tab (one summary row per live run) to the configured tracker."""
+    settings = Settings()
+    rules = _load_rules(settings)
+    if not settings.tracker_spreadsheet_id:
+        _fail("TRACKER_SPREADSHEET_ID is not set in .env")
+    try:
+        creds = auth.load_credentials(settings)
+    except auth.AuthError as exc:
+        _fail(str(exc))
+    svc = sheets.service(creds)
+    tab = rules.tracker.runs_tab
+    if tab in sheets.list_tabs(svc, settings.tracker_spreadsheet_id)[1]:
+        console.print(f"The tracker already has a {tab!r} tab.")
+        return
+    sheets.add_tab(svc, settings.tracker_spreadsheet_id, tab, RUN_HEADERS)
+    console.print(f"[green]Added[/] the {tab!r} tab.")
+
+
 @app.command()
 def doctor() -> None:
     """Check config, sign-in, Classroom access and the tracker's tabs and dropdowns (read-only)."""
@@ -134,24 +155,37 @@ def scan_cmd(
         rules=rules,
         max_calls=max_verifications,
     )
+    tracker = sheets.GoogleSheets(sheets.service(creds), settings.tracker_spreadsheet_id)
+    tz = ZoneInfo(settings.timezone)
+    started = datetime.now(tz)
+    report, failure = None, None
     try:
         with console.status("Scanning Classroom…"):
             report = scan(
                 classroom.GoogleClassroom(classroom.service(creds)),
-                sheets.GoogleSheets(sheets.service(creds), settings.tracker_spreadsheet_id),
+                tracker,
                 verifier,
                 rules,
-                today=datetime.now(ZoneInfo(settings.timezone)).date(),
+                today=started.date(),
                 dry_run=dry_run,
                 classroom_filter=classroom_filter,
                 lock_file=settings.state_dir / "scan.lock",
             )
     except ConfigError as exc:
-        _fail(f"Nothing was written. {exc}")
+        failure = f"Nothing was written. {exc}"
     except FatalExtractionError as exc:
-        _fail(f"Stopped; nothing was written. {exc}")
+        failure = f"Stopped; nothing was written. {exc}"
+    except Exception as exc:
+        if not dry_run:
+            _record_run(tracker, rules, None, started, f"Crashed: {type(exc).__name__}: {exc}")
+        raise
     finally:
         cache.close()
+
+    if not dry_run:
+        _record_run(tracker, rules, report, started, failure)
+    if failure:
+        _fail(failure)
 
     _print_report(report)
     _save_run(report, settings.state_dir)
@@ -200,6 +234,25 @@ def eval_cmd(
     if result.false_passes:
         console.print(f"[red bold]{len(result.false_passes)} false Pass(es): not ready.[/]")
         raise typer.Exit(1)
+
+
+def _record_run(
+    tracker: sheets.GoogleSheets,
+    rules: Rules,
+    report: RunReport | None,
+    started: datetime,
+    failure: str | None,
+) -> None:
+    """Best effort: a problem recording the run must not hide the run's own result."""
+    tab = rules.tracker.runs_tab
+    try:
+        if tab not in tracker.tabs():
+            console.print(f"[yellow]No {tab!r} tab; run `certver tracker add-runs-tab`.[/]")
+            return
+        duration = (datetime.now(started.tzinfo) - started).total_seconds()
+        append_run(tracker, tab, run_row(report, started, duration, failure))
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[yellow]Could not record the run in {tab!r}: {exc}[/]")
 
 
 def _extractor(settings: Settings) -> Extractor:

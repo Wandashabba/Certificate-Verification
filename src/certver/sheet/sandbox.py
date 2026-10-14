@@ -8,6 +8,7 @@ Layout comes from `rules.yaml`, so the sandbox and the code can't drift apart:
 """
 
 from certver.rules import Rules
+from certver.sheet.runs import RUN_HEADERS
 from certver.sheet.schema import a1, column_index
 
 DROPDOWN_ROWS = 1000
@@ -35,7 +36,12 @@ def log_tab_name(marker: str, rules: Rules) -> str:
 
 def spreadsheet_body(title: str, markers: list[str], rules: Rules) -> dict:
     cfg = rules.tracker
-    tabs = [cfg.my_classrooms_tab, cfg.issues_tab, *(log_tab_name(m, rules) for m in markers)]
+    tabs = [
+        cfg.my_classrooms_tab,
+        cfg.issues_tab,
+        *(log_tab_name(m, rules) for m in markers),
+        cfg.runs_tab,
+    ]
     return {
         "properties": {"title": title},
         "sheets": [{"properties": {"sheetId": i, "title": t}} for i, t in enumerate(tabs)],
@@ -53,6 +59,7 @@ def header_values(markers: list[str], rules: Rules) -> list[tuple[str, list[list
             [_row(cfg.issues_columns.model_dump(), ISSUE_HEADERS)],
         ),
     ]
+    data.append((a1(cfg.runs_tab, "A1"), [RUN_HEADERS]))
     for marker in markers:
         tab = log_tab_name(marker, rules)
         data.append((a1(tab, "A1"), [[f"Marking log: {marker}"]]))
@@ -72,15 +79,16 @@ def format_requests(markers: list[str], rules: Rules) -> list[dict]:
 
     requests = [
         _hide_column(1, column_index(cfg.issues_columns.key)),
-        _freeze(1, cfg.issues_first_data_row - 1),
-        _freeze(0, cfg.my_classrooms.header_row),
+        freeze_rows(1, cfg.issues_first_data_row - 1),
+        freeze_rows(0, cfg.my_classrooms.header_row),
     ]
+    requests.append(freeze_rows(2 + len(markers), 1))  # Runs tab
     for sheet_id in range(2, 2 + len(markers)):
         requests += [
             _dropdown(sheet_id, column_index(cols.outcome), first, outcome_values),
             _dropdown(sheet_id, column_index(cols.reason), first, reason_values),
             _hide_column(sheet_id, column_index(cols.key)),
-            _freeze(sheet_id, first),
+            freeze_rows(sheet_id, first),
         ]
     return requests
 
@@ -130,7 +138,7 @@ def _hide_column(sheet_id: int, col: int) -> dict:
     }
 
 
-def _freeze(sheet_id: int, rows: int) -> dict:
+def freeze_rows(sheet_id: int, rows: int) -> dict:
     return {
         "updateSheetProperties": {
             "properties": {"sheetId": sheet_id, "gridProperties": {"frozenRowCount": rows}},

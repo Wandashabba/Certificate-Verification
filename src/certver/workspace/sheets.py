@@ -108,6 +108,24 @@ class GoogleSheets:
         return read_dropdowns(self._svc, self._id, tab, row, columns)
 
 
+def add_tab(svc, spreadsheet_id: str, title: str, headers: list[str]) -> None:
+    """Add a tab with a frozen header row."""
+    resp = execute(
+        svc.spreadsheets().batchUpdate(
+            spreadsheetId=spreadsheet_id,
+            body={"requests": [{"addSheet": {"properties": {"title": title}}}]},
+        )
+    )
+    sheet_id = resp["replies"][0]["addSheet"]["properties"]["sheetId"]
+    batch_write_values(svc, spreadsheet_id, [(a1(title, "A1"), [headers])])
+    execute(
+        svc.spreadsheets().batchUpdate(
+            spreadsheetId=spreadsheet_id,
+            body={"requests": [sandbox.freeze_rows(sheet_id, 1)]},
+        )
+    )
+
+
 def create_sandbox(svc, title: str, markers: list[str], rules: Rules) -> tuple[str, str]:
     """Create a sandbox tracker. Returns (spreadsheet ID, URL)."""
     created = execute(

@@ -41,6 +41,7 @@ class TrackerConfig(_Strict):
     my_classrooms_tab: str
     my_classrooms: MyClassroomsConfig
     issues_tab: str
+    runs_tab: str
     issues_first_data_row: int
     issues_columns: IssuesColumns
     marking_log_tab_match: str

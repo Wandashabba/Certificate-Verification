@@ -4,7 +4,7 @@ Checks learners' SAP course-completion submissions in Google Classroom and logs 
 
 Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Business rules (skip lists, dropdown values, comments, thresholds): [config/rules.yaml](config/rules.yaml).
 
-> Status: Phase 1 built. Sign-in, Gemini and a sandbox tracker are working live; waiting for classrooms to be assigned before the first real scan.
+> Status: Phase 1 working live against a sandbox tracker (waiting for classrooms). Phase 2 scheduling is built but not yet deployed.
 
 ## One-time setup
 
@@ -62,6 +62,18 @@ shots/001.png,Thandi,Nkosi,SAP Analytics Cloud Basics,Pass
 ```
 
 Then run `uv run certver eval tests/eval/data/cases.csv`. The go-live bar is **zero false Passes**. Tune `thresholds` and `course_aliases` in `rules.yaml` until it holds.
+
+## Scheduled runs (Phase 2)
+
+`deploy/deploy.sh` deploys `certver scan` as a Cloud Run Job. Cloud Scheduler runs it on weekdays at 07:00 and 13:00 (Africa/Johannesburg). The Google token and Gemini key go into Secret Manager, and failed runs trigger an email alert. Every live run (local or scheduled) adds a summary row to the tracker's **Runs** tab (`certver tracker add-runs-tab` creates it).
+
+```sh
+docker build -t certver:local .                          # optional: test the image locally
+ALERT_EMAIL=you@umuzi.org ./deploy/deploy.sh             # needs gcloud + billing on the project
+gcloud run jobs execute certver-scan --region africa-south1 --wait   # run once now
+```
+
+The script is safe to re-run: re-run it after `certver auth login` to upload a new token, or after changing `config/rules.yaml` (the rules are baked into the image).
 
 ## Development
 
