@@ -210,3 +210,43 @@ def test_cut_off_that_fits_two_courses_stays_unclear():
 )
 def test_names_from_the_real_run(given, family, seen, expected):
     assert name_verdict(given, family, seen, TH)[0] is expected
+
+
+def test_page_listing_many_shortened_courses_picks_the_right_one():
+    # One screenshot submitted for several assignments (real case, 2026-10-15).
+    page = [
+        "Exploring End-to-End Business Processes in SAP Busines...",
+        "Positioning SAP Busines...",
+        "Discovering SAP Business AI",
+        "SAP S/4HANA Cloud Pri...",
+    ]
+    assignments = [
+        "Course 1: Exploring End-to-End Business Processes in SAP Business Suite",
+        "Course 1: Positioning SAP Business Suite",
+        "Course 2: Discovering SAP Business AI",
+        "Course 3: Positioning SAP Business Data Cloud",
+    ]
+
+    def verdict(a):
+        return course_verdict([a], page, TH, [t for t in assignments if t != a])
+
+    assert verdict(assignments[0])[:3:2] == (Verdict.YES, page[0])
+    assert verdict(assignments[2])[0] is Verdict.YES
+    # "Positioning SAP Busines..." fits two assignments: a person decides.
+    assert verdict(assignments[1])[0] is Verdict.UNCLEAR
+    assert verdict(assignments[3])[0] is Verdict.UNCLEAR
+
+
+def test_page_with_two_shortened_employee_central_courses_is_unclear_not_wrong():
+    page = ["SAP SuccessFactors Pla...", "SAP SuccessFactors Em..."]
+    verdict, _, matched = _hcm(
+        "Course 3: SAP SuccessFactors Employee Central Core Academy (THR81)", page[1]
+    )
+    assert verdict is Verdict.UNCLEAR
+    verdict, _, matched = course_verdict(
+        ["Course 3: SAP SuccessFactors Employee Central Core Academy (THR81)"],
+        page,
+        TH,
+        HCM + ["Course 3: SAP SuccessFactors Employee Central Core Academy (THR81)"],
+    )
+    assert matched == page[1] and verdict is Verdict.UNCLEAR

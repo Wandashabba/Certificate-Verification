@@ -103,7 +103,8 @@ def title_score(expected: str, seen: str, th: Thresholds, require_share: bool = 
         for piece in pieces:
             found = core.find(piece, at)
             if found < 0:
-                score = min(max((fuzz.partial_ratio(p, core) for p in pieces), default=0), 84.0)
+                # Not every visible piece is in this course's name: a weak fit at most.
+                score = min(max((fuzz.partial_ratio(p, core) for p in pieces), default=0), 60.0)
                 break
             at = found + len(piece)
         else:
@@ -141,13 +142,20 @@ def course_verdict(
     if not seen:
         return Verdict.NO_EVIDENCE, "Course not visible", None
     expected = [e for e in expected_titles if normalize(e)]
-    best_score, best_close, best_seen = max(
-        (title_score(e, s, th), closeness(e, s), s) for e in expected for s in seen
+    # Pick the title on the page that fits this assignment best, judged on the visible text
+    # alone (a page can list many courses, often shortened). The share rule then decides
+    # whether that fit is confident enough. Rivals are compared on the same visible-text
+    # fit on both sides, so a longer course name never looks like a better or worse fit.
+    best_fit, best_score, best_close, best_seen = max(
+        (
+            title_score(e, s, th, require_share=False),
+            title_score(e, s, th),
+            closeness(e, s),
+            s,
+        )
+        for e in expected
+        for s in seen
     )
-    # How well the visible text fits, before the shortened-title share rule. Rivals are
-    # compared on this measure on both sides, so a longer course name never looks like a
-    # better or worse fit for the same visible text.
-    best_fit = max(title_score(e, best_seen, th, require_share=False) for e in expected)
     same_course = {_core(e) for e in expected}
     rivals = [o for o in other_titles if _core(o) not in same_course]
     rival_fit, rival_close = max(
