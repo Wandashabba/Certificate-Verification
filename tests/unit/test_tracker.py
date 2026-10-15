@@ -127,9 +127,21 @@ def test_read_tab_state_tells_linked_rows_from_rows_typed_by_hand():
         ["46297", "SAP Cohort A", "Course", "Sipho Mokoena", "Fail (0)"],
     ]
     state = read_tab_state(LAYOUT, shown, formulas, ("classroom", "course", "learner"), "learner")
-    assert state.by_link == {url: ["Pass (100)"]}
-    assert state.by_identity == {("sap cohort a", "course", "sipho mokoena"): ["Fail (0)"]}
+    (linked,) = state.by_link[url]
+    assert linked.outcome == "Pass (100)"
+    assert linked.logged_on.isoformat() == "2026-10-01"  # Sheets serial 46296
+    (typed,) = state.by_identity[("sap cohort a", "course", "sipho mokoena")]
+    assert typed.outcome == "Fail (0)"
     assert state.next_row == 7
+
+
+def test_turn_in_time_is_read_back_from_notes():
+    shown = [
+        ["2026-10-15", "A", "C", "N", "Pass (100)", "", "Grade 100 | Turned in 2026-09-09 05:26"]
+    ]
+    state = read_tab_state(LAYOUT, shown, shown, ("classroom", "course", "learner"), "learner")
+    (row,) = state.by_identity[("a", "c", "n")]
+    assert row.turned_in == "2026-09-09 05:26"
 
 
 def test_learner_name_links_to_the_submission():

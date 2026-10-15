@@ -156,8 +156,9 @@ def test_resubmission_gets_its_own_row():
 
 
 def test_hand_logged_row_is_not_duplicated():
+    # Typed by a marker on 3 Oct, after the turn-in on 2 Oct.
     sheet = _sheet(
-        [["2026-10-01", LABEL, "SAP Analytics Cloud Basics", "Thandi Nkosi", "Pass (100)"]]
+        [["2026-10-03", LABEL, "SAP Analytics Cloud Basics", "Thandi Nkosi", "Pass (100)"]]
     )
     verifier = FakeVerifier()
     report = _scan(_classroom(), sheet, verifier)
@@ -262,3 +263,50 @@ def test_rows_typed_by_hand_with_a_different_learner_are_not_duplicates():
         [["2026-10-01", LABEL, "SAP Analytics Cloud Basics", "Sipho Mokoena", "Pass (100)"]]
     )
     assert _scan(_classroom(), sheet).rows_written == 1
+
+
+def test_a_hand_logged_row_from_before_the_latest_turn_in_does_not_cover_it():
+    # The marker's row is from 1 Oct; the learner turned in (again) on 2 Oct.
+    sheet = _sheet(
+        [["2026-10-01", LABEL, "SAP Analytics Cloud Basics", "Thandi Nkosi", "Fail (0)"]]
+    )
+    assert _scan(_classroom(), sheet).rows_written == 1
+
+
+def test_resubmitted_before_cert_ver_existed_is_logged_once():
+    # Returned and turned in again before the first run: one row covers it, and re-runs
+    # don't add more (the row's Notes record the turn-in time it covers).
+    resub = submission(
+        history=(
+            ("TURNED_IN", "2026-09-01T09:00:00Z"),
+            ("RETURNED", "2026-09-02T09:00:00Z"),
+            ("TURNED_IN", "2026-09-09T03:26:00Z"),
+        ),
+        assignedGrade=0,
+    )
+    sheet = _sheet()
+    assert _scan(_classroom([resub]), sheet).rows_written == 1
+    assert "Turned in 2026-09-09 05:26" in sheet.data[LOG][3][6]  # South African time
+    again = _scan(_classroom([resub]), sheet)
+    assert again.rows_written == 0 and again.already_logged == 1
+
+
+def test_rows_written_before_turn_in_notes_still_count_by_date():
+    # Rows written on 15 Oct without a "Turned in" note cover turn-ins up to that date.
+    url = submission().link
+    sheet = _sheet(
+        [
+            [
+                "2026-10-15",
+                LABEL,
+                "SAP Analytics Cloud Basics",
+                f'=HYPERLINK("{url}","Thandi Nkosi")',
+                "Pass (100)",
+                "",
+                "Grade 100",
+            ]
+        ]
+    )
+    verifier = FakeVerifier()
+    report = _scan(_classroom(), sheet, verifier)
+    assert verifier.calls == 0 and report.already_logged == 1

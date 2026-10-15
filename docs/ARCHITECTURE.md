@@ -335,7 +335,8 @@ Google lets an app grade and return work **only on coursework that the same Clou
 
 - **Cert Ver's rows** are recognised by the submission link on the learner's name (read with `valueRenderOption=FORMULA`). The link identifies one learner's submission for one assignment.
 - **Rows typed by hand** have no link and are recognised by (classroom, course, learner), normalised.
-- **One row per turn-in:** a submission that was returned and turned in again has one more turn-in than before (`Submission.turn_ins`). It is checked only while it has fewer rows than turn-ins, so a resubmission gets a new row and a re-run of the same turn-in is a no-op.
+- **One row per turn-in:** every row Cert Ver writes ends its Notes with the turn-in it covers ("Turned in 2026-09-09 05:26", South African time). A submission is skipped when a row matches its latest turn-in exactly, so a resubmission gets a new row and a re-run of the same turn-in is a no-op.
+- **Rows without that note** (typed by hand, or written before the note existed) cover every turn-in up to the row's Date: a row dated on or after the latest turn-in counts as logged. Counting rows against turn-ins doesn't work, because learners resubmitted before Cert Ver existed (found on the first live run, 2026-10-15).
 - **Issues:** an Ungraded course is recognised by (classroom, issue), so it's logged once.
 - The same check runs again right before writing, against a fresh read.
 

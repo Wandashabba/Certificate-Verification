@@ -253,6 +253,7 @@ def scan_cmd(
                 dry_run=dry_run,
                 classroom_filter=classroom_filter,
                 lock_file=settings.state_dir / "scan.lock",
+                timezone=settings.timezone,
             )
     except ConfigError as exc:
         failure = f"Nothing was written. {exc}"

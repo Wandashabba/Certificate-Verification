@@ -4,6 +4,7 @@ No API calls here, so everything is unit-testable.
 """
 
 import re
+from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict
 
@@ -186,16 +187,51 @@ def link_in(formula: str) -> str | None:
     return m.group(1).replace('""', '"') if m else None
 
 
+TURNED_IN_NOTE = re.compile(r"Turned in (\d{4}-\d{2}-\d{2} \d{2}:\d{2})")
+SHEETS_EPOCH = date(1899, 12, 30)  # day 0 of a Sheets date serial
+DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y", "%d %b %Y", "%d %B %Y")
+
+
+def turned_in_note(stamp: str) -> str:
+    """The Notes text that records which turn-in a row covers."""
+    return f"Turned in {stamp}"
+
+
+def parse_sheet_date(raw: str, shown: str) -> date | None:
+    """A Date cell: a Sheets serial number (read as formula) or common written forms."""
+    try:
+        return SHEETS_EPOCH + timedelta(days=int(float(raw)))
+    except ValueError:
+        pass
+    for value in (shown, raw):
+        for fmt in DATE_FORMATS:
+            try:
+                return datetime.strptime(value.strip(), fmt).date()
+            except ValueError:
+                continue
+    return None
+
+
+class RowSeen(BaseModel):
+    """An existing row, as far as deciding "already logged" needs."""
+
+    model_config = ConfigDict(frozen=True)
+
+    outcome: str
+    logged_on: date | None = None  # the row's Date cell
+    turned_in: str | None = None  # "YYYY-MM-DD HH:MM" from Notes, on rows Cert Ver wrote
+
+
 class TabState(BaseModel):
     """What a tab already holds, without any key column of our own.
 
     Rows Cert Ver writes link the learner's name to their submission, so the link
     identifies them. Rows typed by hand are recognised by their identity fields
-    (e.g. classroom, course, learner). Values are the Outcome cells, in sheet order.
+    (e.g. classroom, course, learner). Lists are in sheet order.
     """
 
-    by_link: dict[str, list[str]] = {}
-    by_identity: dict[tuple[str, ...], list[str]] = {}
+    by_link: dict[str, list[RowSeen]] = {}
+    by_identity: dict[tuple[str, ...], list[RowSeen]] = {}
     next_row: int
 
 
@@ -215,19 +251,24 @@ def read_tab_state(
         i = column_index(layout.columns[field]) - offset
         return row[i].strip() if i < len(row) else ""
 
-    by_link: dict[str, list[str]] = {}
-    by_identity: dict[tuple[str, ...], list[str]] = {}
+    by_link: dict[str, list[RowSeen]] = {}
+    by_identity: dict[tuple[str, ...], list[RowSeen]] = {}
     for i in range(max(len(shown), len(formulas))):
         row = shown[i] if i < len(shown) else []
         raw = formulas[i] if i < len(formulas) else []
         if not any(row) and not any(raw):
             continue
-        outcome = cell(row, "outcome")
+        note = TURNED_IN_NOTE.search(cell(row, "notes"))
+        seen = RowSeen(
+            outcome=cell(row, "outcome"),
+            logged_on=parse_sheet_date(cell(raw, "date"), cell(row, "date")),
+            turned_in=note.group(1) if note else None,
+        )
         link = link_in(cell(raw, link_field)) if link_field else None
         if link:
-            by_link.setdefault(link, []).append(outcome)
+            by_link.setdefault(link, []).append(seen)
         else:
             key = tuple(normalize(cell(row, f)) for f in identity)
-            by_identity.setdefault(key, []).append(outcome)
+            by_identity.setdefault(key, []).append(seen)
     rows = max(len(shown), len(formulas))
     return TabState(by_link=by_link, by_identity=by_identity, next_row=layout.first_row + rows)

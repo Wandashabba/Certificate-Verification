@@ -10,12 +10,13 @@ import os
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Protocol
+from zoneinfo import ZoneInfo
 
 from googleapiclient.errors import HttpError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from certver.models import Course, CourseWork, Decision, Learner, Outcome, Submission
 from certver.rules import Rules
@@ -29,6 +30,7 @@ from certver.selection.rules import (
 from certver.sheet.schema import a1, check_mapping
 from certver.sheet.tracker import (
     ClassroomTarget,
+    RowSeen,
     TabLayout,
     TabState,
     course_matches,
@@ -37,6 +39,7 @@ from certver.sheet.tracker import (
     parse_my_classrooms,
     read_tab_state,
     sanitize,
+    turned_in_note,
 )
 from certver.verify.matching import normalize
 from certver.verify.submission import BudgetExhausted
@@ -81,7 +84,8 @@ class ConfigError(Exception):
 class LogRow(BaseModel):
     tab: str
     identity: tuple[str, ...]  # normalised LOG_IDENTITY values
-    turn_ins: int = 1  # rows this submission should have once this one is written
+    turned_in: str | None = None  # the turn-in this row covers, "YYYY-MM-DD HH:MM" local
+    turned_in_date: date | None = None
     date: str
     classroom: str
     course: str
@@ -160,8 +164,10 @@ def scan(
     dry_run: bool,
     classroom_filter: list[str] | None = None,
     lock_file: Path | None = None,
+    timezone: str = "Africa/Johannesburg",
 ) -> RunReport:
     report = RunReport(dry_run=dry_run)
+    clock = RunClock(today=today, tz=timezone)
     cfg = rules.tracker
 
     # 1. Tracker structure and the classroom → marker mapping.
@@ -197,7 +203,7 @@ def scan(
         for course in courses:
             if course.id in targets:
                 _scan_course(
-                    course, targets[course.id], classroom, verifier, rules, states, today, report
+                    course, targets[course.id], classroom, verifier, rules, states, clock, report
                 )
     except BudgetExhausted as exc:
         report.stopped_early = str(exc)
@@ -289,10 +295,42 @@ def _read_states(
     return states
 
 
-def _logged(state: TabState, link: str | None, identity: tuple[str, ...]) -> list[str]:
-    """Outcome cells of the rows already logged for one submission, oldest first."""
-    linked = state.by_link.get(link, []) if link else []
-    return [*state.by_identity.get(identity, []), *linked]
+class RunClock(BaseModel):
+    """Today's date and the time zone turn-in times are shown in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    today: date
+    tz: str
+
+    def stamp(self, when: datetime | None) -> str | None:
+        return when.astimezone(ZoneInfo(self.tz)).strftime("%Y-%m-%d %H:%M") if when else None
+
+    def local_date(self, when: datetime | None) -> date | None:
+        return when.astimezone(ZoneInfo(self.tz)).date() if when else None
+
+
+def _covering(
+    state: TabState,
+    link: str | None,
+    identity: tuple[str, ...],
+    turned_in: str | None,
+    turned_in_date: date | None,
+) -> RowSeen | None:
+    """The latest row that already covers this turn-in, if any.
+
+    Rows Cert Ver writes record their turn-in time in Notes and must match it exactly,
+    so a resubmission gets a new row. Rows without that note (typed by hand, or written
+    before notes carried it) cover every turn-in up to their Date.
+    """
+    rows = [*state.by_identity.get(identity, []), *(state.by_link.get(link, []) if link else [])]
+    for row in reversed(rows):
+        if row.turned_in is not None:
+            if row.turned_in == turned_in:
+                return row
+        elif row.logged_on is None or turned_in_date is None or turned_in_date <= row.logged_on:
+            return row
+    return None
 
 
 def _scan_course(
@@ -302,7 +340,7 @@ def _scan_course(
     verifier: Verifier,
     rules: Rules,
     states: dict[str, TabState],
-    today: date,
+    clock: RunClock,
     report: RunReport,
 ) -> None:
     course_work = classroom.course_work(course.id)
@@ -316,7 +354,7 @@ def _scan_course(
             report.issues.append(
                 IssueRow(
                     identity=identity,
-                    date=today.isoformat(),
+                    date=clock.today.isoformat(),
                     marker=target.marker,
                     classroom=target.label,
                     course=selection.detail,
@@ -336,7 +374,7 @@ def _scan_course(
             continue
         for sub in classroom.turned_in(course.id, cw.id):
             _scan_submission(
-                cw, sub, students, state, target, titles, verifier, rules, today, report
+                cw, sub, students, state, target, titles, verifier, rules, clock, report
             )
 
 
@@ -349,7 +387,7 @@ def _scan_submission(
     titles: tuple[str, ...],
     verifier: Verifier,
     rules: Rules,
-    today: date,
+    clock: RunClock,
     report: RunReport,
 ) -> None:
     selection = submission_action(sub)
@@ -362,15 +400,16 @@ def _scan_submission(
         report.errors.append(f"{target.label} / {cw.title}: learner {sub.user_id} not on roster")
         return
     identity = (normalize(target.label), normalize(cw.title), normalize(learner.full_name))
-    logged = _logged(state, sub.link, identity)
-    if len(logged) >= sub.turn_ins:
-        # Every turn-in already has a row (a resubmission adds one more turn-in).
+    turned_in = clock.stamp(sub.turned_in_at)
+    turned_in_date = clock.local_date(sub.turned_in_at)
+    row = _covering(state, sub.link, identity, turned_in, turned_in_date)
+    if row is not None:
         if sub.link and sub.link in state.by_link:
             report.already_logged += 1
         else:
             report.hand_logged.append(f"{learner.full_name}: {target.label} / {cw.title}")
         if auto:
-            _grade_from_sheet(cw, sub, learner, logged[-1], rules, report)
+            _grade_from_sheet(cw, sub, learner, row.outcome, rules, report)
         return
 
     try:
@@ -387,8 +426,9 @@ def _scan_submission(
         LogRow(
             tab=target.tab,
             identity=identity,
-            turn_ins=sub.turn_ins,
-            date=today.isoformat(),
+            turned_in=turned_in,
+            turned_in_date=turned_in_date,
+            date=clock.today.isoformat(),
             classroom=target.label,
             course=cw.title,
             learner=learner.full_name,
@@ -397,7 +437,9 @@ def _scan_submission(
             outcome_value=values.outcomes[decision.outcome.value],
             reason_code=decision.reason_code,
             reason_value=values.reasons.get(decision.reason_code) if decision.reason_code else None,
-            notes=build_notes(decision, selection.kind, sub.draft_grade, rules, auto=auto),
+            notes=build_notes(
+                decision, selection.kind, sub.draft_grade, rules, auto=auto, turned_in=turned_in
+            ),
         )
     )
 
@@ -449,6 +491,7 @@ def build_notes(
     draft_grade: float | None,
     rules: Rules,
     auto: bool = False,
+    turned_in: str | None = None,
 ) -> str:
     """Notes cell: the grade (or "Please review"), every check's result, then the comment."""
     if decision.outcome is Outcome.NEEDS_REVIEW:
@@ -470,6 +513,8 @@ def build_notes(
         parts.append(draft)
     if kind is CheckKind.RESUBMISSION:
         parts.append("Resubmission")
+    if turned_in:
+        parts.append(turned_in_note(turned_in))  # how later runs know this turn-in is logged
     return " | ".join(parts)
 
 
@@ -506,7 +551,8 @@ def _write(
         new = [
             r
             for r in report.rows
-            if r.tab == tab and len(_logged(states[tab], r.link, r.identity)) < r.turn_ins
+            if r.tab == tab
+            and _covering(states[tab], r.link, r.identity, r.turned_in, r.turned_in_date) is None
         ]
         if new:
             cells = [layout.to_cells(r.cells()) for r in new]
