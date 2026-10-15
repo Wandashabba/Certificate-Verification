@@ -94,7 +94,7 @@ class FakeVerifier:
         self._error = error
         self.seen: list[str] = []
 
-    def verify(self, attachments, learner, assignment_title):
+    def verify(self, attachments, learner, assignment_title, other_titles=()):
         self.calls += 1
         self.seen.append(learner.full_name)
         if self._error:

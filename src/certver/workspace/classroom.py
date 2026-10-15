@@ -81,7 +81,8 @@ def list_turned_in(svc, course_id: str, course_work_id: str) -> list[Submission]
                 pageToken=token,
                 fields=(
                     "nextPageToken,studentSubmissions(id,courseId,courseWorkId,userId,state,"
-                    "assignedGrade,draftGrade,updateTime,assignmentSubmission,submissionHistory)"
+                    "assignedGrade,draftGrade,updateTime,alternateLink,assignmentSubmission,"
+                    "submissionHistory)"
                 ),
             )
         ),

@@ -15,7 +15,7 @@ from google.genai import errors, types
 from certver.models import Extraction
 from certver.verify.media import Media
 
-PROMPT_VERSION = "verify_v1"
+PROMPT_VERSION = "verify_v2"
 SYSTEM_PROMPT = resources.files("certver.prompts").joinpath(f"{PROMPT_VERSION}.md").read_text()
 USER_PROMPT = "Report what this submitted file shows."
 

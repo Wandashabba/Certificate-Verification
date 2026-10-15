@@ -177,8 +177,9 @@ def _check_mapping(svc, sid: str, rules: Rules, tabs: list[str], courses: list[C
     if errors:
         return Check("Classroom → marker", "fail", "\n".join(errors) + "\nUpdate rules.yaml.")
     mapping, map_errors = map_courses(courses, entries, tabs, cfg.marking_log_tab_match)
-    names = {c.id: c.name for c in courses}
-    lines = [f"{names[cid]} → {tab}" for cid, tab in sorted(mapping.items(), key=lambda i: i[1])]
+    lines = [
+        f"{t.label} → {t.tab}" for t in sorted(mapping.values(), key=lambda t: (t.tab, t.label))
+    ]
     unseen = [
         e.classroom for e in entries if not any(course_matches(c, e.classroom) for c in courses)
     ]

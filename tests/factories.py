@@ -20,8 +20,8 @@ def rules() -> Rules:
     return load_rules(RULES_FILE)
 
 
-def course(id="c1", name="SAP Cohort A", link=None) -> Course:
-    return Course(id=id, name=name, alternateLink=link, courseState="ACTIVE")
+def course(id="c1", name="SAP Cohort A", link=None, section=None) -> Course:
+    return Course(id=id, name=name, section=section, alternateLink=link, courseState="ACTIVE")
 
 
 def course_work(id="w1", title="SAP Analytics Cloud Basics", max_points=100.0, **kw) -> CourseWork:
@@ -72,9 +72,8 @@ def extraction(**overrides) -> Extraction:
         "document_kind": "completed_page",
         "person_name_text": "Thandi Nkosi",
         "name_location": "profile_menu",
-        "course_titles_text": ["SAP Analytics Cloud Basics"],
+        "courses": [{"title": "SAP Analytics Cloud Basics", "status": "completed"}],
         "completion_evidence": ["completed_tab"],
-        "in_progress_evidence": False,
         "image_quality": "clear",
         "looks_edited": False,
         "notes": "",

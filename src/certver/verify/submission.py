@@ -42,13 +42,21 @@ class Verifier:
         self.calls = 0
 
     def verify(
-        self, attachments: tuple[Attachment, ...], learner: Learner, assignment_title: str
+        self,
+        attachments: tuple[Attachment, ...],
+        learner: Learner,
+        assignment_title: str,
+        other_titles: tuple[str, ...] = (),
     ) -> Decision:
+        """`other_titles`: the classroom's other assignments, to catch ambiguous titles."""
         expected = [assignment_title, *self._rules.course_aliases.get(assignment_title, [])]
-        assessments = [self._assess(a, learner, expected) for a in attachments]
+        others = [t for t in other_titles if t != assignment_title]
+        assessments = [self._assess(a, learner, expected, others) for a in attachments]
         return decide(assessments, assignment_title, self._rules)
 
-    def _assess(self, att: Attachment, learner: Learner, expected: list[str]) -> Assessment:
+    def _assess(
+        self, att: Attachment, learner: Learner, expected: list[str], others: list[str]
+    ) -> Assessment:
         if att.kind != "drive_file" or att.id is None:
             return Assessment(attachment_title=att.title, problem=NON_FILE_PROBLEMS[att.kind])
         try:
@@ -67,7 +75,7 @@ class Verifier:
             extraction = self._extract(media)
         except ExtractionError as exc:
             return Assessment(attachment_title=file.name, problem=str(exc))
-        return assess(file.name, extraction, learner, expected, self._rules)
+        return assess(file.name, extraction, learner, expected, self._rules, others)
 
     def _extract(self, media: Media) -> Extraction:
         key = ExtractionCache.key(media.sha256, self._extractor.model, PROMPT_VERSION)

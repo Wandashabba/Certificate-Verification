@@ -3,6 +3,8 @@
 No API calls here, so everything is unit-testable.
 """
 
+import re
+
 from pydantic import BaseModel, ConfigDict
 
 from certver.models import Course
@@ -16,6 +18,20 @@ FORMULA_PREFIXES = ("=", "+", "-", "@")
 def sanitize(value: str) -> str:
     """Stop learner-controlled text being interpreted as a formula (USER_ENTERED writes)."""
     return "'" + value if value.startswith(FORMULA_PREFIXES) else value
+
+
+CLASSROOM_LINK = re.compile(r"^https://classroom\.google\.com/[A-Za-z0-9/_\-?=&#.%]+$")
+
+
+def hyperlink(url: str | None, text: str) -> str:
+    """A clickable cell: =HYPERLINK(url, text). Plain text unless the URL is a Classroom link.
+
+    Both parts are string literals inside the formula, with quotes doubled, so neither can
+    inject a formula of its own.
+    """
+    if not url or not CLASSROOM_LINK.match(url):
+        return sanitize(text)
+    return '=HYPERLINK("{}","{}")'.format(url.replace('"', '""'), text.replace('"', '""'))
 
 
 # --- My Classrooms ---------------------------------------------------------------------
@@ -58,14 +74,38 @@ def parse_my_classrooms(
     return entries, []
 
 
+QUALIFIED_NAME = re.compile(r"^(?P<name>.*?)\s*\((?P<section>[^()]*)\)\s*$")
+
+
+class ClassroomTarget(BaseModel):
+    """Where a course's rows go: the marker's tab, and the label the tracker uses for it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tab: str
+    label: str  # the My Classrooms cell, written as-is so the tracker's counts match
+    marker: str
+
+
 def course_matches(course: Course, cell: str) -> bool:
-    """A My Classrooms cell may hold the classroom's ID, link or name."""
+    """A My Classrooms cell may hold the classroom's ID, link, name, or "Name (Section)".
+
+    Several classrooms can share a name, so "SAP Support Generalist (LB3-Supp-Gen)" also
+    checks the section: equal to it, or the start of it ("Prep-central" matches the
+    section "Prep-central-LB3-Supp-Gen").
+    """
     cell = cell.strip()
     if cell == course.id:
         return True
     if course.alternate_link and cell.rstrip("/") == course.alternate_link.rstrip("/"):
         return True
-    return normalize(cell) == normalize(course.name)
+    if normalize(cell) == normalize(course.name):
+        return True
+    m = QUALIFIED_NAME.match(cell)
+    if not m or not course.section or normalize(m["name"]) != normalize(course.name):
+        return False
+    wanted, section = normalize(m["section"]), normalize(course.section)
+    return bool(wanted) and (section == wanted or section.startswith(wanted + " "))
 
 
 def marker_tab(marker: str, tabs: list[str], log_tab_match: str) -> str | None:
@@ -77,25 +117,28 @@ def marker_tab(marker: str, tabs: list[str], log_tab_match: str) -> str | None:
 
 def map_courses(
     courses: list[Course], entries: list[ClassroomEntry], tabs: list[str], log_tab_match: str
-) -> tuple[dict[str, str], list[str]]:
-    """Map course ID → Marking log tab. Returns (mapping, errors). Unlisted courses are absent."""
-    mapping: dict[str, str] = {}
+) -> tuple[dict[str, ClassroomTarget], list[str]]:
+    """Map course ID → where its rows go. Returns (mapping, errors). Unlisted courses are absent."""
+    mapping: dict[str, ClassroomTarget] = {}
     errors: list[str] = []
     for course in courses:
-        markers = {e.marker for e in entries if course_matches(course, e.classroom)}
-        if not markers:
+        matched = [e for e in entries if course_matches(course, e.classroom)]
+        if not matched:
             continue
-        if len(markers) > 1:
+        name = f"{course.name} ({course.section})" if course.section else course.name
+        markers = {e.marker for e in matched}
+        labels = {e.classroom for e in matched}
+        if len(markers) > 1 or len(labels) > 1:
             errors.append(
-                f"{course.name}: listed for several markers ({', '.join(sorted(markers))})"
+                f"{name}: matches several My Classrooms rows ({', '.join(sorted(labels))})"
             )
             continue
         marker = markers.pop()
         tab = marker_tab(marker, tabs, log_tab_match)
         if tab is None:
-            errors.append(f"{course.name}: no single {log_tab_match!r} tab for marker {marker!r}")
+            errors.append(f"{name}: no single {log_tab_match!r} tab for marker {marker!r}")
         else:
-            mapping[course.id] = tab
+            mapping[course.id] = ClassroomTarget(tab=tab, label=labels.pop(), marker=marker)
     return mapping, errors
 
 

@@ -24,7 +24,9 @@ LOG_HEADERS = {
 }
 ISSUE_HEADERS = {
     "date": "Date",
+    "marker": "Explorer",
     "classroom": "Google Classroom",
+    "course": "Course",
     "issue": "Issue",
     "key": "certver_key",
 }
@@ -56,7 +58,7 @@ def header_values(markers: list[str], rules: Rules) -> list[tuple[str, list[list
         (a1(cfg.my_classrooms_tab, f"A{mc.header_row}"), [[mc.classroom_header, mc.marker_header]]),
         (
             a1(cfg.issues_tab, f"A{cfg.issues_first_data_row - 1}"),
-            [_row(cfg.issues_columns.model_dump(), ISSUE_HEADERS)],
+            [_row(cfg.issues_columns.model_dump(exclude_none=True), ISSUE_HEADERS)],
         ),
     ]
     data.append((a1(cfg.runs_tab, "A1"), [RUN_HEADERS]))
@@ -74,7 +76,7 @@ def format_requests(markers: list[str], rules: Rules) -> list[dict]:
     cfg = rules.tracker
     cols = cfg.columns
     first = cfg.first_data_row - 1  # 0-based
-    outcome_values = list(rules.sheet_values.outcomes.values())
+    outcome_values = [v for v in rules.sheet_values.outcomes.values() if v]
     reason_values = [v for v in rules.sheet_values.reasons.values() if v]
 
     requests = [

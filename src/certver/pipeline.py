@@ -28,9 +28,11 @@ from certver.selection.rules import (
 )
 from certver.sheet.schema import a1, check_mapping
 from certver.sheet.tracker import (
+    ClassroomTarget,
     TabLayout,
     TabState,
     course_matches,
+    hyperlink,
     map_courses,
     parse_my_classrooms,
     read_tab_state,
@@ -64,7 +66,9 @@ class Tracker(Protocol):
 class Verifier(Protocol):
     calls: int
 
-    def verify(self, attachments, learner: Learner, assignment_title: str) -> Decision: ...
+    def verify(
+        self, attachments, learner: Learner, assignment_title: str, other_titles: tuple[str, ...]
+    ) -> Decision: ...
 
 
 class ConfigError(Exception):
@@ -83,13 +87,14 @@ class LogRow(BaseModel):
     reason_code: str | None = None
     reason_value: str | None = None
     notes: str = ""
+    link: str | None = None  # the learner's submission in Classroom
 
     def cells(self) -> dict[str, str]:
         return {
             "date": self.date,
             "classroom": sanitize(self.classroom),
             "course": sanitize(self.course),
-            "learner": sanitize(self.learner),
+            "learner": hyperlink(self.link, self.learner),
             "outcome": self.outcome_value,
             "reason": self.reason_value or "",
             "notes": sanitize(self.notes),
@@ -100,13 +105,17 @@ class LogRow(BaseModel):
 class IssueRow(BaseModel):
     key: str
     date: str
+    marker: str = ""
     classroom: str
+    course: str = ""
     issue: str
 
     def cells(self) -> dict[str, str]:
         return {
             "date": self.date,
+            "marker": sanitize(self.marker),
             "classroom": sanitize(self.classroom),
+            "course": sanitize(self.course),
             "issue": sanitize(self.issue),
             "key": self.key,
         }
@@ -166,14 +175,14 @@ def scan(
         raise ConfigError("; ".join(errors))
 
     courses = [c for c in classroom.courses() if course_wanted(c, classroom_filter)]
-    course_tab, mapping_errors = map_courses(courses, entries, tabs, cfg.marking_log_tab_match)
+    targets, mapping_errors = map_courses(courses, entries, tabs, cfg.marking_log_tab_match)
     report.errors.extend(mapping_errors)
     unlisted = sum(not any(course_matches(c, e.classroom) for e in entries) for c in courses)
     if unlisted:
         report.skipped["classroom not in My Classrooms"] += unlisted
 
     # 2. Dropdown contract: check before spending anything on verification.
-    log_tabs = sorted(set(course_tab.values()))
+    log_tabs = sorted({t.tab for t in targets.values()})
     _check_dropdowns(tracker, rules, log_tabs, report, strict=not dry_run)
 
     # 3. What's already logged.
@@ -184,9 +193,9 @@ def scan(
     # 4. Walk Classroom and verify.
     try:
         for course in courses:
-            if course.id in course_tab:
+            if course.id in targets:
                 _scan_course(
-                    course, course_tab[course.id], classroom, verifier, rules, states, today, report
+                    course, targets[course.id], classroom, verifier, rules, states, today, report
                 )
     except BudgetExhausted as exc:
         report.stopped_early = str(exc)
@@ -257,7 +266,7 @@ def _issues_layout(rules: Rules) -> TabLayout:
     return TabLayout(
         tab=cfg.issues_tab,
         first_row=cfg.issues_first_data_row,
-        columns=cfg.issues_columns.model_dump(),
+        columns=cfg.issues_columns.model_dump(exclude_none=True),
     )
 
 
@@ -276,7 +285,7 @@ def _read_states(
 
 def _scan_course(
     course: Course,
-    tab: str,
+    target: ClassroomTarget,
     classroom: ClassroomSource,
     verifier: Verifier,
     rules: Rules,
@@ -294,30 +303,38 @@ def _scan_course(
         if key not in states[rules.tracker.issues_tab].keys:
             report.issues.append(
                 IssueRow(
-                    key=key, date=today.isoformat(), classroom=course.name, issue=selection.reason
+                    key=key,
+                    date=today.isoformat(),
+                    marker=target.marker,
+                    classroom=target.label,
+                    course=selection.detail,
+                    issue=selection.reason,
                 )
             )
         report.skipped["course has an ungraded assignment"] += 1
         return
 
     students = classroom.students(course.id)
-    state = states[tab]
+    state = states[target.tab]
+    titles = tuple(cw.title for cw in course_work if cw.work_type == "ASSIGNMENT")
     for cw in course_work:
         cw_selection = course_work_action(cw, rules.selection)
         if cw_selection.action is not Action.CHECK:
             report.skipped[cw_selection.reason] += 1
             continue
         for sub in classroom.turned_in(course.id, cw.id):
-            _scan_submission(course, cw, sub, students, state, tab, verifier, rules, today, report)
+            _scan_submission(
+                cw, sub, students, state, target, titles, verifier, rules, today, report
+            )
 
 
 def _scan_submission(
-    course: Course,
     cw: CourseWork,
     sub: Submission,
     students: dict[str, Learner],
     state: TabState,
-    tab: str,
+    target: ClassroomTarget,
+    titles: tuple[str, ...],
     verifier: Verifier,
     rules: Rules,
     today: date,
@@ -335,15 +352,15 @@ def _scan_submission(
         return
     learner = students.get(sub.user_id)
     if learner is None:
-        report.errors.append(f"{course.name} / {cw.title}: learner {sub.user_id} not on roster")
+        report.errors.append(f"{target.label} / {cw.title}: learner {sub.user_id} not on roster")
         return
-    identity = (normalize(course.name), normalize(cw.title), normalize(learner.full_name))
+    identity = (normalize(target.label), normalize(cw.title), normalize(learner.full_name))
     if selection.kind is not CheckKind.RESUBMISSION and identity in state.hand_logged:
-        report.hand_logged.append(f"{learner.full_name}: {course.name} / {cw.title}")
+        report.hand_logged.append(f"{learner.full_name}: {target.label} / {cw.title}")
         return
 
     try:
-        decision = verifier.verify(sub.attachments, learner, cw.title)
+        decision = verifier.verify(sub.attachments, learner, cw.title, titles)
     except (HttpError, TransientExtractionError) as exc:
         # Temporary failure: no row, so the next run retries this submission.
         report.errors.append(f"{learner.full_name} ({cw.title}): {type(exc).__name__}: {exc}")
@@ -354,12 +371,13 @@ def _scan_submission(
         report.to_grade.append(_grade_job(sub, cw, learner.full_name, decision.outcome, rules))
     report.rows.append(
         LogRow(
-            tab=tab,
+            tab=target.tab,
             key=sub.key,
             date=today.isoformat(),
-            classroom=course.name,
+            classroom=target.label,
             course=cw.title,
             learner=learner.full_name,
+            link=sub.link,
             outcome=decision.outcome,
             outcome_value=values.outcomes[decision.outcome.value],
             reason_code=decision.reason_code,

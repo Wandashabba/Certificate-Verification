@@ -1,27 +1,29 @@
 # Business rules for Cert Ver. Markers can edit this file; no code changes needed.
-# Values marked TODO are confirmed by running `certver doctor` once the coordinator
-# account has access to the tracker and the classrooms.
+# Layout matches "SAP Verification Tracker- Gig Sheet" (checked with `certver doctor`
+# on 2026-10-15).
 
 tracker:
   my_classrooms_tab: "My Classrooms"
-  # How to read "My Classrooms". TODO: confirm with `certver doctor`.
-  # The classroom cell may hold the classroom name, its ID, or its Classroom link.
+  # Row 1 is a title; headers are on row 2. A classroom cell is its name, or
+  # "Name (Section)" when several classrooms share a name. That exact text is written to
+  # the marking logs, so the tracker's per-classroom counts pick the rows up.
   my_classrooms:
-    header_row: 1
-    classroom_header: "Classroom"   # header text (case-insensitive, partial match)
-    marker_header: "Marker"
+    header_row: 2
+    classroom_header: "Google Classroom"   # header text (case-insensitive, partial match)
+    marker_header: "Explorer"
   issues_tab: "Issues"
   # One row per live run (Phase 2). Add it with `certver tracker add-runs-tab`.
   runs_tab: "Runs"
-  # TODO: confirm the Issues tab layout with `certver doctor`.
-  issues_first_data_row: 2
+  issues_first_data_row: 3
   issues_columns:
     date: A
-    classroom: B
-    issue: C
-    key: H   # hidden idempotency key
+    marker: B      # Explorer
+    classroom: C
+    course: D
+    issue: F
+    key: H         # idempotency key, in a hidden column
   # A marker's log is the tab whose name contains this text AND the marker's name
-  # (both case-insensitive). TODO: confirm the real per-marker tab names.
+  # (both case-insensitive), e.g. "Wandile – Marking log".
   marking_log_tab_match: "Marking log"
   first_data_row: 4
   columns:
@@ -45,21 +47,21 @@ selection:
 # Internal outcome / reason codes -> the exact dropdown text in the sheet.
 # `doctor` checks every non-empty value against the sheet's data validation.
 sheet_values:
+  # The tracker's Outcome dropdown has only "Pass (100)" and "Fail (0)", and its progress
+  # formulas count exactly those. An empty value means: leave Outcome blank (the row is
+  # not counted as marked), with the reason in Notes. TODO: confirm with the owner.
   outcomes:
-    pass: "Pass"
-    fail: "Fail"
-    needs_review: "Needs review"
-  # These match the sandbox tracker (`certver tracker create-sandbox`).
-  # TODO: when we move to SAP_Verification_Tracker_v3, align them with its Reason dropdown
-  # (`certver doctor` prints the live values and flags any mismatch).
+    pass: "Pass (100)"
+    fail: "Fail (0)"
+    needs_review: ""
   reasons:
     no_attachment: "No attachment"
-    name_not_visible: "Name not visible"
-    name_mismatch: "Name does not match"
+    name_not_visible: "Name missing"
+    name_mismatch: "Other"            # no "wrong name" option; Notes say what was seen
     course_mismatch: "Wrong course"
-    course_not_visible: "Course not visible"
-    not_completed: "Not completed"
-    image_quality: "Screenshot cropped or unclear"
+    course_not_visible: "Course name missing"
+    not_completed: "Not shown as completed"
+    image_quality: "Cropped / unclear"
 
 grades:
   pass: 100

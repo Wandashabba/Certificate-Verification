@@ -21,7 +21,8 @@ def test_ungraded_assignment_flags_the_whole_course():
     work = [course_work(), course_work(id="w2", title="Week 2", max_points=None)]
     result = course_action(course(), work, CFG)
     assert result.action is Action.ISSUE
-    assert "Week 2" in result.reason
+    assert result.reason == "Ungraded assignment"
+    assert result.detail == "Week 2"
 
 
 def test_ungraded_learner_commitment_declaration_does_not_flag_course():

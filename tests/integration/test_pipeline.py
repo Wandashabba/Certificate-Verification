@@ -1,3 +1,5 @@
+"""The scan pipeline against an in-memory copy of the real gig sheet's layout."""
+
 from datetime import date
 
 import httplib2
@@ -12,50 +14,50 @@ from tests.factories import course, course_work, learner, rules, submission
 from tests.integration.fakes import FakeClassroom, FakeSheet, FakeVerifier
 
 TODAY = date(2026, 10, 14)
-LOG = "Thandi - Marking log"
-OUTCOMES = ["Pass", "Fail", "Needs review"]
+LOG = "Thandi – Marking log"
+LABEL = "SAP Support Generalist (LB3-Supp-Gen)"  # how My Classrooms names the classroom
+OUTCOMES = ["Pass (100)", "Fail (0)"]
 REASONS = [
+    "Name missing",
+    "Course name missing",
+    "Not shown as completed",
     "No attachment",
-    "Name not visible",
-    "Wrong name",
     "Wrong course",
-    "Course not visible",
-    "Not completed",
-    "Cropped",
+    "Cropped / unclear",
+    "Other",
 ]
 
 
 def _rules():
-    r = rules()
-    reasons = dict(
-        zip(
-            [
-                "no_attachment",
-                "name_not_visible",
-                "name_mismatch",
-                "course_mismatch",
-                "course_not_visible",
-                "not_completed",
-                "image_quality",
-            ],
-            REASONS,
-            strict=True,
-        )
-    )
-    return r.model_copy(
-        update={"sheet_values": r.sheet_values.model_copy(update={"reasons": reasons})}
-    )
+    return rules()
 
 
 def _sheet(log_rows=None):
+    """Same rows and headers as "SAP Verification Tracker- Gig Sheet"."""
     return FakeSheet(
         {
-            "My Classrooms": [["Classroom", "Marker"], ["SAP Cohort A", "Thandi"]],
-            "Issues": [["Date", "Classroom", "Issue"]],
+            "My Classrooms": [
+                ["Work split · fills in automatically from each explorer's marking log"],
+                ["Explorer", "Track", "Google Classroom", "Waiting", "Marked", "Remaining"],
+                ["Thandi", "Support Generalist", LABEL, "28", "0", "28"],
+                ["", "", "TOTAL", "28", "0", "28"],
+            ],
+            "Issues": [
+                ["Issues · 'Ungraded' courses (log once per course)"],
+                ["Date", "Explorer", "Google Classroom", "Course", "Learner", "Issue", "Notes"],
+            ],
             LOG: [
-                ["title"],
-                [],
-                ["Date", "Classroom", "Course", "Learner", "Outcome", "Reason", "Notes", "key"],
+                ["Thandi's marking log · ONE row per learner you mark"],
+                ["Tip: pick from the dropdowns where you can, so the totals work."],
+                [
+                    "Date",
+                    "Google Classroom",
+                    "Course",
+                    "Learner name",
+                    "Outcome",
+                    "Reason",
+                    "Notes",
+                ],
                 *(log_rows or []),
             ],
         },
@@ -67,7 +69,12 @@ def _sheet(log_rows=None):
 def _classroom(subs=None, work=None, courses=None):
     work = work or [course_work()]
     return FakeClassroom(
-        courses=courses or [course(), course("c9", "Not my class")],
+        courses=courses
+        or [
+            course("c1", "SAP Support Generalist", section="LB3-Supp-Gen"),
+            # Same name, different section, not listed in My Classrooms:
+            course("c9", "SAP Support Generalist", section="Prep-central-LB3-Supp-Gen"),
+        ],
         course_work={"c1": work},
         students={"c1": {"u1": learner(), "u2": learner("Sipho", "Mokoena", "u2")}},
         submissions={("c1", "w1"): subs if subs is not None else [submission()]},
@@ -80,17 +87,18 @@ def _scan(classroom, sheet, verifier=None, dry_run=False, **kw):
     )
 
 
-def test_writes_row_at_row_4_and_is_idempotent():
+def test_writes_row_at_row_4_with_the_trackers_labels_and_is_idempotent():
     sheet = _sheet()
     report = _scan(_classroom(), sheet)
     assert report.rows_written == 1
     row = sheet.data[LOG][3]
+    # Column B is the My Classrooms label, so the tracker's COUNTIFS pick the row up.
     assert row[:6] == [
         "2026-10-14",
-        "SAP Cohort A",
+        LABEL,
         "SAP Analytics Cloud Basics",
         "Thandi Nkosi",
-        "Pass",
+        "Pass (100)",
         "",
     ]
     assert row[7] == submission().key
@@ -103,7 +111,7 @@ def test_writes_row_at_row_4_and_is_idempotent():
 
 
 def test_appends_after_existing_rows():
-    sheet = _sheet([["2026-10-01", "SAP Cohort A", "X", "Someone", "Pass", "", "", "old-key"]])
+    sheet = _sheet([["2026-10-01", LABEL, "X", "Someone", "Pass (100)", "", "", "old-key"]])
     _scan(_classroom(), sheet)
     assert sheet.data[LOG][4][7] == submission().key
 
@@ -112,9 +120,16 @@ def test_fail_row_has_reason_and_comment():
     sheet = _sheet()
     _scan(_classroom(), sheet, FakeVerifier(Outcome.FAIL, "name_not_visible"))
     row = sheet.data[LOG][3]
-    assert row[4:6] == ["Fail", "Name not visible"]
+    assert row[4:6] == ["Fail (0)", "Name missing"]
     assert row[6].startswith("Grade 0 | ")
     assert "Suggested comment: Please resubmit." in row[6]
+
+
+def test_needs_review_leaves_outcome_blank():
+    sheet = _sheet()
+    _scan(_classroom(), sheet, FakeVerifier(Outcome.NEEDS_REVIEW))
+    row = sheet.data[LOG][3]
+    assert row[4] == "" and row[6].startswith("Grade: marker decides")
 
 
 def test_dry_run_writes_nothing():
@@ -141,7 +156,7 @@ def test_resubmission_gets_its_own_row():
 
 def test_hand_logged_row_is_not_duplicated():
     sheet = _sheet(
-        [["2026-10-01", "SAP Cohort A", "SAP Analytics Cloud Basics", "Thandi Nkosi", "Pass"]]
+        [["2026-10-01", LABEL, "SAP Analytics Cloud Basics", "Thandi Nkosi", "Pass (100)"]]
     )
     verifier = FakeVerifier()
     report = _scan(_classroom(), sheet, verifier)
@@ -155,7 +170,9 @@ def test_ungraded_course_logged_once_on_issues():
     report = _scan(_classroom(work=work), sheet, verifier)
     assert verifier.calls == 0
     assert report.rows_written == 1
-    assert sheet.data["Issues"][1][2] == "Ungraded assignment: Week 2"
+    issue = sheet.data["Issues"][2]  # data starts on row 3
+    assert issue[:6] == ["2026-10-14", "Thandi", LABEL, "Week 2", "", "Ungraded assignment"]
+    assert issue[7] == "ungraded:c1"
     assert _scan(_classroom(work=work), sheet).rows_written == 0
 
 
@@ -193,7 +210,7 @@ def test_fatal_model_error_stops_the_run():
 
 def test_live_run_refuses_unknown_dropdown_values():
     sheet = _sheet()
-    sheet.dropdown_values = (["Pass", "Fail"], REASONS)  # no "Needs review"
+    sheet.dropdown_values = (["Pass", "Fail"], REASONS)  # an older dropdown
     with pytest.raises(ConfigError):
         _scan(_classroom(), sheet)
     assert sheet.writes == []
@@ -203,7 +220,7 @@ def test_dry_run_reports_dropdown_problems_as_warnings():
     sheet = _sheet()
     sheet.dropdown_values = (["Pass", "Fail"], REASONS)
     report = _scan(_classroom(), sheet, dry_run=True)
-    assert any("Needs review" in w for w in report.warnings)
+    assert any("Pass (100)" in w for w in report.warnings)
 
 
 def test_classroom_filter():

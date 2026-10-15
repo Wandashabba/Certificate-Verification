@@ -39,28 +39,82 @@ def name_verdict(
     return Verdict.UNCLEAR, f"Name unclear: “{seen.strip()}”"
 
 
+COURSE_NUMBER = re.compile(r"^\s*course\s*\d+\s*[:.\-–]\s*", re.IGNORECASE)
+CUT_OFF = re.compile(r"\s*(\.\.\.|…)\s*$")
+MIN_CUT_OFF_CHARS = 12  # a cut-off title shorter than this can't identify a course
+
+
+def _core(title: str) -> str:
+    """'Course 2: Discovering SAP Business AI' -> 'discovering sap business ai'."""
+    return normalize(COURSE_NUMBER.sub("", title))
+
+
+def title_score(expected: str, seen: str, th: Thresholds) -> float:
+    """0-100 match of a title seen in the file against an assignment title.
+
+    SAP Learning cuts long titles off ("Discovering SAP Busine..."): those are compared
+    by where they start, and too short a stem is capped in the unclear band.
+    """
+    if CUT_OFF.search(seen):
+        stem = normalize(CUT_OFF.sub("", seen))
+        score = fuzz.partial_ratio(stem, _core(expected)) if stem else 0.0
+        if len(stem) < MIN_CUT_OFF_CHARS:
+            score = min(score, (th.course_yes + th.course_no) / 2)
+        return score
+    return fuzz.token_set_ratio(_core(expected), normalize(seen))
+
+
 def course_verdict(
-    expected_titles: list[str], seen_titles: list[str], th: Thresholds
-) -> tuple[Verdict, str]:
+    expected_titles: list[str],
+    seen_titles: list[str],
+    th: Thresholds,
+    other_titles: list[str] = (),
+) -> tuple[Verdict, str, str | None]:
+    """Returns (verdict, detail, the seen title that matched best).
+
+    `other_titles` are the classroom's other assignments. A title that fits one of them
+    at least as well is ambiguous ("Positioning SAP Busines..." could be two courses),
+    so it can never count as a match.
+    """
     seen = [s.strip() for s in seen_titles if normalize(s)]
     if not seen:
-        return Verdict.NO_EVIDENCE, "Course not visible"
-    expected = [normalize(e) for e in expected_titles if normalize(e)]
-    best_score, best_seen = max(
-        (fuzz.token_set_ratio(e, normalize(s)), s) for e in expected for s in seen
-    )
+        return Verdict.NO_EVIDENCE, "Course not visible", None
+    expected = [e for e in expected_titles if normalize(e)]
+    best_score, best_seen = max((title_score(e, s, th), s) for e in expected for s in seen)
+    rival = max((title_score(o, best_seen, th) for o in other_titles), default=0.0)
+
+    if rival >= th.course_yes and rival > best_score:
+        # Another assignment in this classroom fits better: it's that course, not this one.
+        return Verdict.NO, f"Course is different: “{best_seen}”", best_seen
     if best_score >= th.course_yes:
-        return Verdict.YES, "Course matches"
-    if best_score < th.course_no:
-        return Verdict.NO, f"Course is different: “{best_seen}”"
-    return Verdict.UNCLEAR, f"Course unclear: “{best_seen}”"
+        if rival >= best_score:
+            return (
+                Verdict.UNCLEAR,
+                f"Course unclear: “{best_seen}” also fits another assignment",
+                best_seen,
+            )
+        return Verdict.YES, "Course matches", best_seen
+    if best_score < th.course_no or (rival >= th.course_yes and rival > best_score):
+        return Verdict.NO, f"Course is different: “{best_seen}”", best_seen
+    return Verdict.UNCLEAR, f"Course unclear: “{best_seen}”", best_seen
 
 
-def completion_verdict(extraction: Extraction) -> tuple[Verdict, str]:
-    evidence = extraction.completion_evidence
-    if evidence and not extraction.in_progress_evidence:
+def completion_verdict(extraction: Extraction, course_title: str | None) -> tuple[Verdict, str]:
+    """Completion of the matched course; page-level signals only when that course has none."""
+    entry = next(
+        (c for c in extraction.courses if course_title and c.title.strip() == course_title),
+        None,
+    )
+    if entry and entry.status == "completed":
         return Verdict.YES, "Completion shown"
-    if extraction.in_progress_evidence and not evidence:
+    if entry and entry.status == "in_progress":
+        return Verdict.NO, "Course not finished yet"
+
+    evidence = extraction.completion_evidence
+    statuses = {c.status for c in extraction.courses}
+    if evidence and "in_progress" not in statuses:
+        return Verdict.YES, "Completion shown"
+    if not evidence and statuses == {"in_progress"}:
         return Verdict.NO, "Course not finished yet"
     if not evidence:
         return Verdict.NO_EVIDENCE, "Completion not shown"

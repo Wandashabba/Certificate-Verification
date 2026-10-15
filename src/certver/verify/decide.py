@@ -11,14 +11,23 @@ MARK = {Verdict.YES: "✓", Verdict.NO: "✗", Verdict.NO_EVIDENCE: "✗", Verdi
 
 
 def assess(
-    title: str, extraction: Extraction, learner: Learner, expected_titles: list[str], rules: Rules
+    title: str,
+    extraction: Extraction,
+    learner: Learner,
+    expected_titles: list[str],
+    rules: Rules,
+    other_titles: list[str] = (),
 ) -> Assessment:
     th = rules.thresholds
     name, name_detail = name_verdict(
         learner.given_name, learner.family_name, extraction.person_name_text, th
     )
-    course, course_detail = course_verdict(expected_titles, extraction.course_titles_text, th)
-    completion, completion_detail = completion_verdict(extraction)
+    course, course_detail, matched = course_verdict(
+        expected_titles, [c.title for c in extraction.courses], th, other_titles
+    )
+    completion, completion_detail = completion_verdict(
+        extraction, matched if course is Verdict.YES else None
+    )
     problem = "file unreadable" if extraction.document_kind == "unreadable" else None
     return Assessment(
         attachment_title=title,

@@ -69,6 +69,8 @@ def check_mapping(
         for code, value in mapping.items():
             if value is None:
                 warnings.append(f"{label} code '{code}' is not mapped to a dropdown value yet.")
+            elif value == "":
+                continue  # deliberately left blank in the sheet (allowed by any dropdown)
             elif value not in dropdown.values:
                 errors.append(
                     f"{label} code '{code}' maps to {value!r}, which is not in the dropdown."

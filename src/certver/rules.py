@@ -32,7 +32,9 @@ class MyClassroomsConfig(_Strict):
 
 class IssuesColumns(_Strict):
     date: str
+    marker: str | None = None
     classroom: str
+    course: str | None = None
     issue: str
     key: str
 

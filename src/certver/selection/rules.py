@@ -27,6 +27,7 @@ class Selection(BaseModel):
 
     action: Action
     reason: str = ""
+    detail: str = ""  # e.g. the ungraded assignments' titles
     kind: CheckKind | None = None
 
 
@@ -55,7 +56,7 @@ def course_action(course: Course, course_work: list[CourseWork], cfg: SelectionC
     ]
     if ungraded:
         return Selection(
-            action=Action.ISSUE, reason="Ungraded assignment: " + "; ".join(sorted(ungraded))
+            action=Action.ISSUE, reason="Ungraded assignment", detail="; ".join(sorted(ungraded))
         )
     return Selection(action=Action.CHECK)
 

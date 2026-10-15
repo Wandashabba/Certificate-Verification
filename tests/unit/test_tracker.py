@@ -51,8 +51,46 @@ def test_map_courses():
     )
     courses = [course("a", "SAP Cohort A"), course("b", "SAP Cohort B"), course("c", "Other")]
     mapping, errors = map_courses(courses, entries, TABS, "Marking log")
-    assert mapping == {"a": "Thandi - Marking log"}
+    assert {k: (t.tab, t.label, t.marker) for k, t in mapping.items()} == {
+        "a": ("Thandi - Marking log", "SAP Cohort A", "Thandi")
+    }
     assert len(errors) == 1 and "Lerato" in errors[0]
+
+
+def test_name_with_section_in_brackets():
+    lb3 = course("a", "SAP Support Generalist", section="LB3-Supp-Gen")
+    prep = course("b", "SAP Support Generalist", section="Prep-central-LB3-Supp-Gen")
+    assert course_matches(lb3, "SAP Support Generalist (LB3-Supp-Gen)")
+    assert not course_matches(prep, "SAP Support Generalist (LB3-Supp-Gen)")
+    assert course_matches(prep, "SAP Support Generalist (Prep-central)")  # start of section
+    assert not course_matches(lb3, "SAP Support Generalist (Prep-central)")
+    assert not course_matches(lb3, "SAP Human Capital Management (LB3-Supp-Gen)")
+
+
+def test_real_tracker_rows_map_to_the_right_classrooms():
+    rows = [
+        ["Explorer", "Track", "Google Classroom"],
+        ["Wandile", "Support Generalist", "SAP Support Generalist (LB3-Supp-Gen)"],
+        ["Wandile", "Support Generalist", "SAP Support Generalist (Prep-central)"],
+        ["Wandile", "HCM", "Cohort 1: SAP Human Capital Management"],
+        ["", "", "TOTAL"],
+    ]
+    cfg = MyClassroomsConfig(
+        header_row=2, classroom_header="Google Classroom", marker_header="Explorer"
+    )
+    entries, errors = parse_my_classrooms(rows, cfg)
+    assert errors == [] and len(entries) == 3
+    courses = [
+        course("lb3", "SAP Support Generalist", section="LB3-Supp-Gen"),
+        course("prep", "SAP Support Generalist", section="Prep-central-LB3-Supp-Gen"),
+        course("hcm", "Cohort 1: SAP Human Capital Management", section="LB3-HCM"),
+    ]
+    tabs = ["Wandile – Marking log"]
+    mapping, errors = map_courses(courses, entries, tabs, "Marking log")
+    assert errors == []
+    assert mapping["lb3"].label == "SAP Support Generalist (LB3-Supp-Gen)"
+    assert mapping["prep"].label == "SAP Support Generalist (Prep-central)"
+    assert mapping["hcm"].tab == "Wandile – Marking log"
 
 
 LAYOUT = TabLayout(
@@ -87,3 +125,22 @@ def test_read_tab_state():
     assert state.keys == {"k1"}
     assert state.hand_logged == {("sap cohort a", "course", "sipho mokoena")}
     assert state.next_row == 7
+
+
+def test_learner_name_links_to_the_submission():
+    from certver.sheet.tracker import hyperlink
+
+    url = "https://classroom.google.com/c/ODY3/a/ODY4/submissions/by-status/and-sort-name/student/ODQw"
+    assert hyperlink(url, "Anele Msomi") == f'=HYPERLINK("{url}","Anele Msomi")'
+
+
+def test_hyperlink_is_safe():
+    from certver.sheet.tracker import hyperlink
+
+    url = "https://classroom.google.com/c/x"
+    # Quotes in a name are doubled, so they stay inside the text literal.
+    assert hyperlink(url, 'A "B" C') == '=HYPERLINK("https://classroom.google.com/c/x","A ""B"" C")'
+    # Anything that isn't a Classroom link is written as plain, formula-safe text.
+    assert hyperlink("https://evil.example/x", "=cmd") == "'=cmd"
+    assert hyperlink('https://classroom.google.com/c/x")+IMPORTXML("', "N") == "N"
+    assert hyperlink(None, "Thandi") == "Thandi"

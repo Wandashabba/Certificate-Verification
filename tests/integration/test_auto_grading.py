@@ -18,7 +18,7 @@ class ByLearner:
     def __init__(self, outcomes):
         self.outcomes, self.calls = outcomes, 0
 
-    def verify(self, attachments, lrn, title):
+    def verify(self, attachments, lrn, title, other_titles=()):
         self.calls += 1
         outcome = self.outcomes[lrn.full_name]
         reason = "name_not_visible" if outcome is Outcome.FAIL else None
@@ -44,7 +44,7 @@ def _classroom(created_by_certver=True, grade_error=None):
         "u3": learner("Lerato", "Dube", "u3"),
     }
     return FakeClassroom(
-        courses=[course()],
+        courses=[course("c1", "SAP Support Generalist", section="LB3-Supp-Gen")],
         course_work={"c1": [course_work(associatedWithDeveloper=created_by_certver)]},
         students={"c1": people},
         submissions={("c1", "w1"): subs},
@@ -128,7 +128,7 @@ def test_marker_resolves_needs_review_in_the_sheet():
     _scan(classroom, sheet)
     assert LERATO not in classroom.graded
 
-    _outcome_cell(sheet, "Lerato Dube")[4] = "Pass"  # marker picks Pass in the dropdown
+    _outcome_cell(sheet, "Lerato Dube")[4] = "Pass (100)"  # marker picks Pass in the dropdown
     report = _scan(classroom, sheet)
     assert classroom.graded[LERATO] == 100
     assert report.to_grade[0].from_sheet

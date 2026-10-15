@@ -27,8 +27,9 @@ def test_headers_sit_just_above_the_first_data_row():
         "Outcome",
     ]
     assert data["'Wandile - Marking log'!A3"][0][7] == "certver_key"
-    assert data["'My Classrooms'!A1"] == [["Classroom", "Marker"]]
-    assert data["'Issues'!A1"][0][2] == "Issue"
+    assert data["'My Classrooms'!A2"] == [["Google Classroom", "Explorer"]]
+    assert data["'Issues'!A2"][0][:4] == ["Date", "Explorer", "Google Classroom", "Course"]
+    assert data["'Issues'!A2"][0][5] == "Issue"
     assert data["'Runs'!A1"][0][:3] == ["Started", "Duration (s)", "Status"]
 
 
@@ -36,7 +37,7 @@ def test_dropdowns_use_every_rules_value():
     requests = format_requests(["Wandile"], RULES)
     dropdowns = [r["setDataValidation"] for r in requests if "setDataValidation" in r]
     values = [[v["userEnteredValue"] for v in d["rule"]["condition"]["values"]] for d in dropdowns]
-    assert values[0] == list(RULES.sheet_values.outcomes.values())
+    assert values[0] == [v for v in RULES.sheet_values.outcomes.values() if v]
     assert set(values[1]) == {v for v in RULES.sheet_values.reasons.values() if v}
     assert all(d["range"]["startRowIndex"] == 3 for d in dropdowns)  # row 4
 

@@ -91,6 +91,7 @@ class Submission(_Frozen):
     assigned_grade: float | None = None
     draft_grade: float | None = None
     update_time: datetime | None = None
+    link: str | None = None  # opens this learner's submission in Classroom
     attachments: tuple[Attachment, ...] = ()
     history: tuple[StateEvent, ...] = ()
 
@@ -111,6 +112,7 @@ class Submission(_Frozen):
             assigned_grade=raw.get("assignedGrade"),
             draft_grade=raw.get("draftGrade"),
             update_time=raw.get("updateTime"),
+            link=raw.get("alternateLink"),
             attachments=tuple(Attachment.from_api(a) for a in attachments),
             history=tuple(sorted(history, key=lambda e: e.at)),
         )
@@ -159,6 +161,21 @@ CompletionEvidence = Literal[
 ]
 
 
+class CourseOnPage(BaseModel):
+    """One course shown in the file, with its own status (a page can list several)."""
+
+    title: str = Field(
+        description="The title exactly as shown, ending in '...' where the page cuts it off."
+    )
+    status: Literal["completed", "in_progress", "not_shown"] = Field(
+        description=(
+            "completed: listed under Completed, marked complete, or the subject of a "
+            "certificate or badge. in_progress: a progress bar under 100%, 'Continue', or "
+            "'In progress'. not_shown: the page doesn't say."
+        )
+    )
+
+
 class Extraction(BaseModel):
     """What the model observed in one attachment. Observations only: no pass/fail judgement."""
 
@@ -167,10 +184,9 @@ class Extraction(BaseModel):
         description="The learner's name exactly as shown, or null if no person's name is visible."
     )
     name_location: Literal["profile_menu", "certificate_body", "header", "other", "none"]
-    course_titles_text: list[str] = Field(description="Every course title visible, verbatim.")
-    completion_evidence: list[CompletionEvidence]
-    in_progress_evidence: bool = Field(
-        description="True if the page shows the course as not finished (e.g. '45% complete')."
+    courses: list[CourseOnPage] = Field(description="Every course shown, each with its status.")
+    completion_evidence: list[CompletionEvidence] = Field(
+        description="Page-level completion signals, e.g. a Completed tab or a certificate."
     )
     image_quality: Literal["clear", "cropped", "blurry", "phone_photo_of_screen"]
     looks_edited: bool = Field(description="True only for obvious signs of editing or tampering.")
