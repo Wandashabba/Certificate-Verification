@@ -144,7 +144,9 @@ def _check_tracker(
     if cfg.runs_tab in tabs:
         yield Check(f"Tab '{cfg.runs_tab}'", "ok", "live runs are recorded here")
     else:
-        yield Check(f"Tab '{cfg.runs_tab}'", "warn", "missing; run `certver tracker add-runs-tab`")
+        yield Check(
+            f"Tab '{cfg.runs_tab}'", "ok", "not in this sheet (optional; run summaries skipped)"
+        )
 
     cols = cfg.columns
     for tab in log_tabs:

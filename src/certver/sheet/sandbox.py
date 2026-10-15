@@ -4,7 +4,7 @@ Layout comes from `rules.yaml`, so the sandbox and the code can't drift apart:
 - My Classrooms: header row only (fill in classroom → marker yourself).
 - Issues: header row; data from `issues_first_data_row`.
 - "<Marker> - Marking log" per marker: title, blank row, headers in row 3, data from
-  `first_data_row`, Outcome/Reason dropdowns, hidden key column.
+  `first_data_row`, Outcome/Reason dropdowns.
 """
 
 from certver.rules import Rules
@@ -20,7 +20,6 @@ LOG_HEADERS = {
     "outcome": "Outcome",
     "reason": "Reason (if Fail)",
     "notes": "Notes",
-    "key": "certver_key",
 }
 ISSUE_HEADERS = {
     "date": "Date",
@@ -28,7 +27,6 @@ ISSUE_HEADERS = {
     "classroom": "Google Classroom",
     "course": "Course",
     "issue": "Issue",
-    "key": "certver_key",
 }
 
 
@@ -72,7 +70,7 @@ def header_values(markers: list[str], rules: Rules) -> list[tuple[str, list[list
 
 
 def format_requests(markers: list[str], rules: Rules) -> list[dict]:
-    """Dropdowns, hidden key columns and frozen header rows."""
+    """Dropdowns and frozen header rows."""
     cfg = rules.tracker
     cols = cfg.columns
     first = cfg.first_data_row - 1  # 0-based
@@ -80,7 +78,6 @@ def format_requests(markers: list[str], rules: Rules) -> list[dict]:
     reason_values = [v for v in rules.sheet_values.reasons.values() if v]
 
     requests = [
-        _hide_column(1, column_index(cfg.issues_columns.key)),
         freeze_rows(1, cfg.issues_first_data_row - 1),
         freeze_rows(0, cfg.my_classrooms.header_row),
     ]
@@ -89,7 +86,6 @@ def format_requests(markers: list[str], rules: Rules) -> list[dict]:
         requests += [
             _dropdown(sheet_id, column_index(cols.outcome), first, outcome_values),
             _dropdown(sheet_id, column_index(cols.reason), first, reason_values),
-            _hide_column(sheet_id, column_index(cols.key)),
             freeze_rows(sheet_id, first),
         ]
     return requests
@@ -121,21 +117,6 @@ def _dropdown(sheet_id: int, col: int, first_row: int, values: list[str]) -> dic
                 "strict": True,
                 "showCustomUi": True,
             },
-        }
-    }
-
-
-def _hide_column(sheet_id: int, col: int) -> dict:
-    return {
-        "updateDimensionProperties": {
-            "range": {
-                "sheetId": sheet_id,
-                "dimension": "COLUMNS",
-                "startIndex": col,
-                "endIndex": col + 1,
-            },
-            "properties": {"hiddenByUser": True},
-            "fields": "hiddenByUser",
         }
     }
 

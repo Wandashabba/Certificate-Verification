@@ -6,7 +6,7 @@ from googleapiclient.errors import HttpError
 from certver.models import Decision, Outcome
 from certver.pipeline import scan
 from tests.factories import course, course_work, learner, submission
-from tests.integration.fakes import FakeClassroom
+from tests.integration.fakes import FakeClassroom, _displayed
 from tests.integration.test_pipeline import LOG, TODAY, _rules, _sheet
 
 THANDI, SIPHO, LERATO = "s1", "s2", "s3"
@@ -59,7 +59,7 @@ def _scan(classroom, sheet, dry_run=False, rules=None):
 
 
 def _outcome_cell(sheet, learner_name):
-    return next(r for r in sheet.data[LOG][3:] if r[3] == learner_name)
+    return next(r for r in sheet.data[LOG][3:] if _displayed(r[3]) == learner_name)
 
 
 def test_pass_and_fail_are_graded_and_returned_needs_review_is_not():
@@ -68,7 +68,10 @@ def test_pass_and_fail_are_graded_and_returned_needs_review_is_not():
     assert classroom.graded == {THANDI: 100, SIPHO: 0}
     assert report.graded == 2
     assert "Cert Ver grades and returns it" in _outcome_cell(sheet, "Thandi Nkosi")[6]
-    assert "set Outcome to Pass or Fail" in _outcome_cell(sheet, "Lerato Dube")[6]
+    assert _outcome_cell(sheet, "Lerato Dube")[6].startswith("Please review:")
+    assert (
+        "Cert Ver grades and returns it on the next run" in _outcome_cell(sheet, "Lerato Dube")[6]
+    )
 
 
 def test_rows_are_written_before_anything_is_graded():

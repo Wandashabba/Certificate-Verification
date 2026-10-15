@@ -47,13 +47,20 @@ def submission_raw(
 ) -> dict:
     if attachments is None:
         attachments = (drive_attachment(),)
+    course_id = fields.pop("course_id", "c1")
+    course_work_id = fields.pop("course_work_id", "w1")
+    user_id = fields.pop("user_id", "u1")
     raw = {
         "id": id,
-        "courseId": fields.pop("course_id", "c1"),
-        "courseWorkId": fields.pop("course_work_id", "w1"),
-        "userId": fields.pop("user_id", "u1"),
+        "courseId": course_id,
+        "courseWorkId": course_work_id,
+        "userId": user_id,
         "state": state,
         "updateTime": "2026-10-02T09:00:00Z",
+        "alternateLink": (
+            f"https://classroom.google.com/c/{course_id}/a/{course_work_id}"
+            f"/submissions/by-status/and-sort-name/student/{user_id}"
+        ),
         "assignmentSubmission": {"attachments": list(attachments)},
         "submissionHistory": [
             {"stateHistory": {"state": s, "stateTimestamp": t}} for s, t in history

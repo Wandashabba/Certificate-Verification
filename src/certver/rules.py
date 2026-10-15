@@ -21,7 +21,6 @@ class TrackerColumns(_Strict):
     outcome: str
     reason: str
     notes: str
-    key: str
 
 
 class MyClassroomsConfig(_Strict):
@@ -36,7 +35,6 @@ class IssuesColumns(_Strict):
     classroom: str
     course: str | None = None
     issue: str
-    key: str
 
 
 class TrackerConfig(_Strict):

@@ -8,6 +8,10 @@ from rapidfuzz import fuzz
 from certver.models import Extraction, Verdict
 from certver.rules import Thresholds
 
+COURSE_NUMBER = re.compile(r"^\s*course\s*\d+\s*[:.\-–]\s*", re.IGNORECASE)
+CUT_OFF = re.compile(r"\s*(\.\.\.|…)\s*$")
+MIN_CUT_OFF_CHARS = 12  # a cut-off title shorter than this can't identify a course
+
 
 def normalize(text: str) -> str:
     """Casefold, strip accents and punctuation, collapse whitespace."""
@@ -36,12 +40,24 @@ def name_verdict(
         return Verdict.YES, "Name matches"
     if given < th.name_no and family < th.name_no:
         return Verdict.NO, f"Name is different: “{seen.strip()}”"
+    if _incomplete(given_name, family_name, seen):
+        # The marking guide: "only an initial or the name is cut off → Fail. Never guess."
+        return Verdict.NO_EVIDENCE, f"Name incomplete: “{seen.strip()}”"
     return Verdict.UNCLEAR, f"Name unclear: “{seen.strip()}”"
 
 
-COURSE_NUMBER = re.compile(r"^\s*course\s*\d+\s*[:.\-–]\s*", re.IGNORECASE)
-CUT_OFF = re.compile(r"\s*(\.\.\.|…)\s*$")
-MIN_CUT_OFF_CHARS = 12  # a cut-off title shorter than this can't identify a course
+def _incomplete(given_name: str, family_name: str, seen: str) -> bool:
+    """Only an initial ("T. Nkosi") or a visibly cut-off name ("Thandi Nko...")."""
+    if CUT_OFF.search(seen):
+        return True
+    tokens = normalize(seen).split()
+    for part in (given_name, family_name):
+        for word in normalize(part).split():
+            if word not in tokens and any(
+                len(t) <= 2 and len(t) < len(word) and word.startswith(t) for t in tokens
+            ):
+                return True
+    return False
 
 
 def _core(title: str) -> str:

@@ -24,7 +24,8 @@ def test_normalize():
         ("NKOSI, THANDI", Verdict.YES),
         ("Thandi Precious Nkosi", Verdict.YES),
         ("Thandiwe Nkosi", Verdict.UNCLEAR),  # close but not the same: a human decides
-        ("T. Nkosi", Verdict.UNCLEAR),
+        ("T. Nkosi", Verdict.NO_EVIDENCE),  # only an initial: the guide says fail
+        ("Thandi Nko...", Verdict.NO_EVIDENCE),  # cut off
         ("Sipho Mokoena", Verdict.NO),
         (None, Verdict.NO_EVIDENCE),
         ("", Verdict.NO_EVIDENCE),

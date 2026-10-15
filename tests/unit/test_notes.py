@@ -21,7 +21,7 @@ def test_draft_note():
 def test_notes_for_needs_review():
     d = Decision(outcome=Outcome.NEEDS_REVIEW, checks="? Name unclear", notes=("Name unclear",))
     notes = build_notes(d, CheckKind.BLANK, None, RULES)
-    assert notes == "Grade: marker decides | Checks: ? Name unclear | Needs review: Name unclear"
+    assert notes == "Please review: Name unclear | Checks: ? Name unclear"
 
 
 def test_notes_for_fail_lead_with_grade_then_checks_then_comment():

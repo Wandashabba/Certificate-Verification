@@ -93,15 +93,16 @@ def test_writes_row_at_row_4_with_the_trackers_labels_and_is_idempotent():
     assert report.rows_written == 1
     row = sheet.data[LOG][3]
     # Column B is the My Classrooms label, so the tracker's COUNTIFS pick the row up.
-    assert row[:6] == [
+    assert [row[0], row[1], row[2], row[4], row[5]] == [
         "2026-10-14",
         LABEL,
         "SAP Analytics Cloud Basics",
-        "Thandi Nkosi",
         "Pass (100)",
         "",
     ]
-    assert row[7] == submission().key
+    # The learner's name links to the submission; nothing is written past Notes (G).
+    assert row[3] == f'=HYPERLINK("{submission().link}","Thandi Nkosi")'
+    assert len(row) == 7
     assert report.skipped["classroom not in My Classrooms"] == 1
 
     verifier = FakeVerifier()
@@ -111,9 +112,9 @@ def test_writes_row_at_row_4_with_the_trackers_labels_and_is_idempotent():
 
 
 def test_appends_after_existing_rows():
-    sheet = _sheet([["2026-10-01", LABEL, "X", "Someone", "Pass (100)", "", "", "old-key"]])
+    sheet = _sheet([["2026-10-01", LABEL, "X", "Someone", "Pass (100)", "", ""]])
     _scan(_classroom(), sheet)
-    assert sheet.data[LOG][4][7] == submission().key
+    assert "Thandi Nkosi" in sheet.data[LOG][4][3]
 
 
 def test_fail_row_has_reason_and_comment():
@@ -129,7 +130,7 @@ def test_needs_review_leaves_outcome_blank():
     sheet = _sheet()
     _scan(_classroom(), sheet, FakeVerifier(Outcome.NEEDS_REVIEW))
     row = sheet.data[LOG][3]
-    assert row[4] == "" and row[6].startswith("Grade: marker decides")
+    assert row[4] == "" and row[6].startswith("Please review:")
 
 
 def test_dry_run_writes_nothing():
@@ -171,9 +172,8 @@ def test_ungraded_course_logged_once_on_issues():
     assert verifier.calls == 0
     assert report.rows_written == 1
     issue = sheet.data["Issues"][2]  # data starts on row 3
-    assert issue[:6] == ["2026-10-14", "Thandi", LABEL, "Week 2", "", "Ungraded assignment"]
-    assert issue[7] == "ungraded:c1"
-    assert _scan(_classroom(work=work), sheet).rows_written == 0
+    assert issue == ["2026-10-14", "Thandi", LABEL, "Week 2", "", "Ungraded assignment"]
+    assert _scan(_classroom(work=work), sheet).rows_written == 0  # logged once
 
 
 def test_skipped_states_are_not_checked():
@@ -238,3 +238,27 @@ def test_lock_file_blocks_concurrent_writes(tmp_path):
 
 def test_check_kind_values_are_stable():
     assert CheckKind.DRAFT_100 == "draft_100"
+
+
+def test_a_resubmission_after_a_row_was_logged_by_hand_still_gets_checked():
+    sheet = _sheet(
+        [["2026-10-01", LABEL, "SAP Analytics Cloud Basics", "Thandi Nkosi", "Fail (0)"]]
+    )
+    resub = submission(
+        history=(
+            ("TURNED_IN", "2026-10-02T09:00:00Z"),
+            ("RETURNED", "2026-10-03T09:00:00Z"),
+            ("TURNED_IN", "2026-10-05T10:00:00Z"),
+        ),
+        assignedGrade=0,
+    )
+    verifier = FakeVerifier()
+    report = _scan(_classroom([resub]), sheet, verifier)
+    assert verifier.calls == 1 and report.rows_written == 1
+
+
+def test_rows_typed_by_hand_with_a_different_learner_are_not_duplicates():
+    sheet = _sheet(
+        [["2026-10-01", LABEL, "SAP Analytics Cloud Basics", "Sipho Mokoena", "Pass (100)"]]
+    )
+    assert _scan(_classroom(), sheet).rows_written == 1

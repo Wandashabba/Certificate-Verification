@@ -118,12 +118,34 @@ def test_pass_lists_all_checks_as_passed():
 
 
 def test_unclear_check_is_marked_with_a_question_mark():
-    a = assess("x.png", extraction(person_name_text="Thandi N."), learner(), [TITLE], RULES)
+    a = assess("x.png", extraction(person_name_text="Thandiwe Nkosi"), learner(), [TITLE], RULES)
     d = decide([a], TITLE, RULES)
     assert d.outcome is Outcome.NEEDS_REVIEW
-    assert d.checks.startswith("? Name unclear: “Thandi N.”")
+    assert d.checks.startswith("? Name unclear: “Thandiwe Nkosi”")
     assert d.notes == ("Name unclear",)
 
 
 def test_no_attachment_says_nothing_was_checked():
     assert decide([], TITLE, RULES).checks == "No attachment: nothing to check"
+
+
+def test_initials_only_is_a_fail_not_a_guess():
+    a = assess("x.png", extraction(person_name_text="T. Nkosi"), learner(), [TITLE], RULES)
+    d = decide([a], TITLE, RULES)
+    assert (d.outcome, d.reason_code) == (Outcome.FAIL, "name_not_visible")
+    assert d.checks.startswith("✗ Name incomplete: “T. Nkosi”")
+
+
+def test_cropped_or_blurry_fails_unless_everything_is_still_readable():
+    unclear = assess(
+        "x.png",
+        extraction(person_name_text="Thandiwe Nkosi", image_quality="blurry"),
+        learner(),
+        [TITLE],
+        RULES,
+    )
+    d = decide([unclear], TITLE, RULES)
+    assert (d.outcome, d.reason_code) == (Outcome.FAIL, "image_quality")
+
+    readable = assess("x.png", extraction(image_quality="cropped"), learner(), [TITLE], RULES)
+    assert decide([readable], TITLE, RULES).outcome is Outcome.PASS

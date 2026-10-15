@@ -88,6 +88,13 @@ def _decide_one(a: Assessment, assignment_title: str, rules: Rules) -> Decision:
         return Decision(outcome=Outcome.NEEDS_REVIEW, checks=f"{where}Not checked: {a.problem}")
     line = checks_line(a)
     verdicts = {"name": a.name, "course": a.course, "completion": a.completion}
+    poorly_readable = a.image_quality in POOR_QUALITY and any(
+        v is not Verdict.YES for v in verdicts.values()
+    )
+    if poorly_readable and not a.looks_edited:
+        # The marking guide: "blurry, cropped or too small to read → Fail".
+        codes = ["image_quality", *(c for c in _failed_codes(a) if c != "image_quality")]
+        return _fail(codes, assignment_title, rules, line)
     if Verdict.UNCLEAR in verdicts.values() or a.looks_edited:
         why = [
             f"{label} unclear"

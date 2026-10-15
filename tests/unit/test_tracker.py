@@ -104,26 +104,31 @@ LAYOUT = TabLayout(
         "outcome": "E",
         "reason": "F",
         "notes": "G",
-        "key": "H",
     },
 )
 
 
 def test_layout_ranges_and_cells():
-    assert LAYOUT.data_range() == "'Thandi - Marking log'!A4:H"
-    assert LAYOUT.row_range(10, 2) == "'Thandi - Marking log'!A10:H11"
-    assert LAYOUT.to_cells({"date": "d", "key": "k"}) == ["d", "", "", "", "", "", "", "k"]
+    assert LAYOUT.data_range() == "'Thandi - Marking log'!A4:G"
+    assert LAYOUT.row_range(10, 2) == "'Thandi - Marking log'!A10:G11"
+    assert LAYOUT.to_cells({"date": "d", "notes": "n"}) == ["d", "", "", "", "", "", "n"]
 
 
-def test_read_tab_state():
-    rows = [
-        ["2026-10-01", "SAP Cohort A", "Course", "Thandi Nkosi", "Pass", "", "", "k1"],
+def test_read_tab_state_tells_linked_rows_from_rows_typed_by_hand():
+    url = "https://classroom.google.com/c/1/a/2/submissions/student/3"
+    shown = [
+        ["2026-10-01", "SAP Cohort A", "Course", "Thandi Nkosi", "Pass (100)"],
         [],
-        ["2026-10-02", "SAP Cohort A", "Course", "Sipho Mokoena", "Fail"],
+        ["2026-10-02", "SAP Cohort A", "Course", "Sipho Mokoena", "Fail (0)"],
     ]
-    state = read_tab_state(LAYOUT, rows, ("classroom", "course", "learner"))
-    assert state.keys == {"k1"}
-    assert state.hand_logged == {("sap cohort a", "course", "sipho mokoena")}
+    formulas = [
+        ["46296", "SAP Cohort A", "Course", f'=HYPERLINK("{url}","Thandi Nkosi")', "Pass (100)"],
+        [],
+        ["46297", "SAP Cohort A", "Course", "Sipho Mokoena", "Fail (0)"],
+    ]
+    state = read_tab_state(LAYOUT, shown, formulas, ("classroom", "course", "learner"), "learner")
+    assert state.by_link == {url: ["Pass (100)"]}
+    assert state.by_identity == {("sap cohort a", "course", "sipho mokoena"): ["Fail (0)"]}
     assert state.next_row == 7
 
 

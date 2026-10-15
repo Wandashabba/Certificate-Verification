@@ -26,7 +26,7 @@ def test_headers_sit_just_above_the_first_data_row():
         "Learner name",
         "Outcome",
     ]
-    assert data["'Wandile - Marking log'!A3"][0][7] == "certver_key"
+    assert len(data["'Wandile - Marking log'!A3"][0]) == 7  # no extra columns
     assert data["'My Classrooms'!A2"] == [["Google Classroom", "Explorer"]]
     assert data["'Issues'!A2"][0][:4] == ["Date", "Explorer", "Google Classroom", "Course"]
     assert data["'Issues'!A2"][0][5] == "Issue"

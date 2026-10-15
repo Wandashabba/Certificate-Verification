@@ -28,14 +28,25 @@ def read_values(svc, spreadsheet_id: str, range_a1: str) -> list[list[str]]:
     return resp.get("values", [])
 
 
-def batch_read_values(svc, spreadsheet_id: str, ranges: list[str]) -> list[list[list[str]]]:
-    """Values for each range, in order (one request)."""
+def batch_read_values(
+    svc, spreadsheet_id: str, ranges: list[str], formulas: bool = False
+) -> list[list[list[str]]]:
+    """Values for each range, in order (one request). `formulas` returns formulas as written."""
     if not ranges:
         return []
     resp = execute(
-        svc.spreadsheets().values().batchGet(spreadsheetId=spreadsheet_id, ranges=ranges)
+        svc.spreadsheets()
+        .values()
+        .batchGet(
+            spreadsheetId=spreadsheet_id,
+            ranges=ranges,
+            valueRenderOption="FORMULA" if formulas else "FORMATTED_VALUE",
+        )
     )
-    return [vr.get("values", []) for vr in resp.get("valueRanges", [])]
+    return [
+        [[str(v) for v in row] for row in vr.get("values", [])]
+        for vr in resp.get("valueRanges", [])
+    ]
 
 
 def batch_write_values(svc, spreadsheet_id: str, data: list[tuple[str, list[list[str]]]]) -> int:
@@ -98,8 +109,8 @@ class GoogleSheets:
     def read(self, range_a1: str) -> list[list[str]]:
         return read_values(self._svc, self._id, range_a1)
 
-    def batch_read(self, ranges: list[str]) -> list[list[list[str]]]:
-        return batch_read_values(self._svc, self._id, ranges)
+    def batch_read(self, ranges: list[str], formulas: bool = False) -> list[list[list[str]]]:
+        return batch_read_values(self._svc, self._id, ranges, formulas)
 
     def write(self, data: list[tuple[str, list[list[str]]]]) -> int:
         return batch_write_values(self._svc, self._id, data)

@@ -58,7 +58,7 @@ flowchart TD
 | `workspace.auth` | Builds credentials, refreshes tokens | Google OAuth |
 | `workspace.classroom` | Paginated, typed reads of courses, coursework, submissions and profiles | Classroom API |
 | `workspace.drive` | Metadata and download/export of attachments | Drive API |
-| `workspace.sheets` | Reads tabs, validation rules and key column; batched writes | Sheets API |
+| `workspace.sheets` | Reads tabs, validation rules and existing rows (values and formulas); batched writes | Sheets API |
 | `selection` | Encodes the marking rules from §3 as a pure function | — |
 | `verify.prechecks` | Checks attachments are present, types are supported, files are readable | — |
 | `verify.media` | Normalises files into what the model accepts | Pillow, pillow-heif |
@@ -322,27 +322,28 @@ Google lets an app grade and return work **only on coursework that the same Clou
 | Col | Header | Value |
 |---|---|---|
 | A | Date | Run date (`USER_ENTERED`, so it's a real date) — see Q7 |
-| B | Google Classroom | Classroom (course) name |
+| B | Google Classroom | The classroom's label exactly as in My Classrooms (e.g. "SAP Support Generalist (LB3-Supp-Gen)"), so the tracker's COUNTIFS pick the row up |
 | C | Course | Assignment title |
-| D | Learner name | Roster full name |
-| E | Outcome | Mapped dropdown value: Pass / Fail / Needs review (confirmed in the dropdown; exact spelling is read from validation) |
-| F | Reason (if Fail) | Mapped dropdown value; blank for Pass |
-| G | Notes | `Grade 100` / `Grade 0` / `Grade: marker decides`, then every check's result, what needs review, the suggested private comment, the draft-grade flag and "Resubmission" |
-| H | *(hidden)* `certver_key` | Idempotency key (see below; hidden column approved) |
+| D | Learner name | Roster full name, as a `=HYPERLINK` to the learner's submission in Classroom |
+| E | Outcome | `Pass (100)` / `Fail (0)` (the tracker's dropdown); **blank** for Please review |
+| F | Reason (if Fail) | The tracker's Reason dropdown value; blank otherwise |
+| G | Notes | `Grade 100` / `Grade 0` or `Please review: …`, then every check's result, the suggested comment, the draft-grade flag and "Resubmission" |
 
-### 5.3 Idempotency
+**Cert Ver never changes the sheet's structure** (owner, 2026-10-15): no extra columns, no hidden columns, no new tabs. It only adds rows in the existing columns. A Runs summary is written only if the tracker already has a Runs tab.
 
-- **Key:** `{courseId}:{courseWorkId}:{submissionId}:{turnedInAtISO}`.
-  - Keying on submission ID *alone* would wrongly suppress resubmissions, because Classroom reuses the same submission ID. Adding the latest turn-in timestamp makes each resubmission a new row while re-runs of the same turn-in stay no-ops.
-- Before writing, read column H (rows 4+) of every target tab and skip keys that already exist.
-- **Manual rows** (logged by humans, no key) are matched on (classroom, course, learner), normalised. A match is reported as "possibly logged by hand" and is **not** verified or written. The exception is resubmissions: a hand-logged row will usually be for the earlier, failed turn-in, so the new turn-in is still checked.
-- Issues tab key: `ungraded:{courseId}`.
+### 5.3 Idempotency (without a key column)
+
+- **Cert Ver's rows** are recognised by the submission link on the learner's name (read with `valueRenderOption=FORMULA`). The link identifies one learner's submission for one assignment.
+- **Rows typed by hand** have no link and are recognised by (classroom, course, learner), normalised.
+- **One row per turn-in:** a submission that was returned and turned in again has one more turn-in than before (`Submission.turn_ins`). It is checked only while it has fewer rows than turn-ins, so a resubmission gets a new row and a re-run of the same turn-in is a no-op.
+- **Issues:** an Ungraded course is recognised by (classroom, issue), so it's logged once.
+- The same check runs again right before writing, against a fresh read.
 
 ### 5.4 Writing
 
 - First free row = max(4, last non-empty row in A:H + 1), computed from the same read. We **don't use `values.append`**, because its table detection is unreliable with header blocks and dropdown-formatted empty rows.
 - All rows for all tabs go out in **one `values.batchUpdate`** (`valueInputOption=USER_ENTERED`). That's one write request per run regardless of volume.
-- Race protection: re-read the key columns right before the write. Phase 1 assumes one runner at a time, and the CLI holds a local lock file.
+- Race protection: re-read the tab right before the write. Phase 1 assumes one runner at a time, and the CLI holds a local lock file.
 - **Quotas:** the Sheets API allows about 300 requests/min per project and 60/min per user per project. A run uses roughly 5–10 Sheets requests, so batching keeps us far below that.
 - `--dry-run` performs every read (including validation checks) and prints the exact rows and target cells, with optional `--csv out.csv`. It never calls a Sheets write method.
 
@@ -489,11 +490,13 @@ Answers will be folded back into this document and `rules.yaml`.
 | — | Grade scale | Binary: Pass = 100, Fail = 0. Needs review = no grade (§4.4) |
 | 1 | "Needs review" in the dropdown? | **Yes**, it exists. Exact spelling is read from the sheet's validation |
 | 2 | Account type | **Google Workspace, `umuzi.org`**. Internal consent screen; DWD possible later (§2.2) |
-| 3 | Hidden key column H | **Approved** |
+| 3 | Hidden key column H | Approved, then **withdrawn** (2026-10-15): the sheet's structure must not change. Rows are recognised by the submission link instead (§5.3) |
 | 4 | Multiple attachments | Left to the architect: one attachment must carry all three proofs; evidence split across attachments → Needs review (§4.4) |
 | 2b | Coordinator account | **`Wandile.shabangu@umuzi.org`** (set as `GOOGLE_ACCOUNT` in `.env`) |
 | 11 | POPIA | **Approved** by the project owner (data-processing authority) on 2026-10-14: learner names and submission images may be sent to an AI API for verification (originally Anthropic; **switched to the Google Gemini API on 2026-10-14**, see Q11b). Downloaded files are not kept after verification |
 | 11b | Gemini tier | **Paid tier only** (project owner, 2026-10-14). Learner data may be sent to Gemini for verification, but **not** through the free tier. The key's Google Cloud project must have billing enabled (AI Studio shows the tier per key). On the paid tier Google does not use the content to improve its products. **Confirmed by the owner (2026-10-14): the key in use is on the paid tier** |
+| 16 | Marking-guide rules | Initials only, a cut-off name, or a blurry/cropped screenshot → **Fail**, as the tracker's "How to use" tab says (owner, 2026-10-15). Genuinely ambiguous cases stay "Please review" |
+| 17 | Needs review in the sheet | Outcome left **blank** with Notes starting "Please review: …"; the row isn't counted as marked until a marker sets it |
 | 15 | Grading in Classroom | **Grade and return automatically** (owner, 2026-10-14), replacing the original read-only rule. Possible only on assignments Cert Ver creates; Needs review is never auto-graded (§4.6) |
 | 6 | Draft grade other than 100 | Implied by binary grading: draft 0 is checked and flagged like draft 100; any other draft is flagged as invalid (§3.2) |
 

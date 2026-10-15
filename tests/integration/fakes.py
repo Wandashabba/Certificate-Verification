@@ -5,6 +5,16 @@ import re
 from certver.models import Decision, Outcome
 from certver.sheet.schema import Dropdown, column_index
 
+HYPERLINK = re.compile(r'^=HYPERLINK\("(?:[^"]|"")*","((?:[^"]|"")*)"\)$')
+
+
+def _displayed(value: str) -> str:
+    """What a cell shows: a =HYPERLINK shows its text; a leading ' is hidden."""
+    if m := HYPERLINK.match(value):
+        return m.group(1).replace('""', '"')
+    return value[1:] if value.startswith("'") else value
+
+
 A1 = re.compile(r"^'(?P<tab>(?:[^']|'')*)'!(?P<c1>[A-Z]+)(?P<r1>\d+):(?P<c2>[A-Z]+)(?P<r2>\d*)$")
 
 
@@ -50,18 +60,21 @@ class FakeSheet:
     def tabs(self):
         return list(self.data)
 
-    def read(self, range_a1):
+    def read(self, range_a1, formulas=False):
+        """Cells as stored (formulas=True) or as displayed, like the Sheets API."""
         m = A1.match(range_a1)
         tab = m["tab"].replace("''", "'")
         c1, c2 = column_index(m["c1"]), column_index(m["c2"])
         r1 = int(m["r1"])
         rows = [r[c1 : c2 + 1] for r in self.data[tab][r1 - 1 :]]
+        if not formulas:
+            rows = [[_displayed(v) for v in r] for r in rows]
         while rows and not any(rows[-1]):
             rows.pop()
         return rows
 
-    def batch_read(self, ranges):
-        return [self.read(r) for r in ranges]
+    def batch_read(self, ranges, formulas=False):
+        return [self.read(r, formulas) for r in ranges]
 
     def write(self, data):
         self.writes.append(data)

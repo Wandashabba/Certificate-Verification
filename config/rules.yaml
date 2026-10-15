@@ -12,7 +12,8 @@ tracker:
     classroom_header: "Google Classroom"   # header text (case-insensitive, partial match)
     marker_header: "Explorer"
   issues_tab: "Issues"
-  # One row per live run (Phase 2). Add it with `certver tracker add-runs-tab`.
+  # Optional summary row per live run. Only used if the tracker already has this tab:
+  # Cert Ver never adds tabs or columns to the team's sheet (owner, 2026-10-15).
   runs_tab: "Runs"
   issues_first_data_row: 3
   issues_columns:
@@ -21,11 +22,12 @@ tracker:
     classroom: C
     course: D
     issue: F
-    key: H         # idempotency key, in a hidden column
   # A marker's log is the tab whose name contains this text AND the marker's name
   # (both case-insensitive), e.g. "Wandile – Marking log".
   marking_log_tab_match: "Marking log"
   first_data_row: 4
+  # Only the tracker's own columns. Rows are recognised by the submission link on the
+  # learner's name (Cert Ver's rows) or by classroom + course + learner (typed by hand).
   columns:
     date: A
     classroom: B
@@ -34,7 +36,6 @@ tracker:
     outcome: E
     reason: F
     notes: G
-    key: H   # hidden idempotency key (approved)
 
 selection:
   max_points: 100

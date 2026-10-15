@@ -42,7 +42,10 @@ from certver.verify.matching import normalize
 from certver.verify.submission import BudgetExhausted
 from certver.verify.vision import TransientExtractionError
 
-HAND_LOGGED_IDENTITY = ("classroom", "course", "learner")
+# How rows are recognised without a key column of our own: Cert Ver's rows by the
+# submission link on the learner's name; other rows by these fields.
+LOG_IDENTITY = ("classroom", "course", "learner")
+ISSUE_IDENTITY = ("classroom", "issue")
 
 
 class ClassroomSource(Protocol):
@@ -58,7 +61,7 @@ class ClassroomSource(Protocol):
 class Tracker(Protocol):
     def tabs(self) -> list[str]: ...
     def read(self, range_a1: str) -> list[list[str]]: ...
-    def batch_read(self, ranges: list[str]) -> list[list[list[str]]]: ...
+    def batch_read(self, ranges: list[str], formulas: bool = False) -> list[list[list[str]]]: ...
     def write(self, data: list[tuple[str, list[list[str]]]]) -> int: ...
     def dropdowns(self, tab: str, row: int, columns: list[str]) -> dict: ...
 
@@ -77,7 +80,8 @@ class ConfigError(Exception):
 
 class LogRow(BaseModel):
     tab: str
-    key: str
+    identity: tuple[str, ...]  # normalised LOG_IDENTITY values
+    turn_ins: int = 1  # rows this submission should have once this one is written
     date: str
     classroom: str
     course: str
@@ -98,12 +102,11 @@ class LogRow(BaseModel):
             "outcome": self.outcome_value,
             "reason": self.reason_value or "",
             "notes": sanitize(self.notes),
-            "key": self.key,
         }
 
 
 class IssueRow(BaseModel):
-    key: str
+    identity: tuple[str, ...]  # normalised ISSUE_IDENTITY values
     date: str
     marker: str = ""
     classroom: str
@@ -117,7 +120,6 @@ class IssueRow(BaseModel):
             "classroom": sanitize(self.classroom),
             "course": sanitize(self.course),
             "issue": sanitize(self.issue),
-            "key": self.key,
         }
 
 
@@ -274,13 +276,23 @@ def _read_states(
     tracker: Tracker, layouts: dict[str, TabLayout], issues_layout: TabLayout
 ) -> dict[str, TabState]:
     ordered = [*layouts.values(), issues_layout]
-    values = tracker.batch_read([layout.data_range() for layout in ordered])
+    ranges = [layout.data_range() for layout in ordered]
+    shown = tracker.batch_read(ranges)
+    formulas = tracker.batch_read(ranges, formulas=True)  # to read the submission links
     states = {
-        layout.tab: read_tab_state(layout, rows, HAND_LOGGED_IDENTITY)
-        for layout, rows in zip(layouts.values(), values, strict=False)
+        layout.tab: read_tab_state(layout, s, f, LOG_IDENTITY, link_field="learner")
+        for layout, s, f in zip(layouts.values(), shown, formulas, strict=False)
     }
-    states[issues_layout.tab] = read_tab_state(issues_layout, values[-1])
+    states[issues_layout.tab] = read_tab_state(
+        issues_layout, shown[-1], formulas[-1], ISSUE_IDENTITY
+    )
     return states
+
+
+def _logged(state: TabState, link: str | None, identity: tuple[str, ...]) -> list[str]:
+    """Outcome cells of the rows already logged for one submission, oldest first."""
+    linked = state.by_link.get(link, []) if link else []
+    return [*state.by_identity.get(identity, []), *linked]
 
 
 def _scan_course(
@@ -299,11 +311,11 @@ def _scan_course(
         report.skipped[selection.reason] += 1
         return
     if selection.action is Action.ISSUE:
-        key = f"ungraded:{course.id}"
-        if key not in states[rules.tracker.issues_tab].keys:
+        identity = (normalize(target.label), normalize(selection.reason))
+        if identity not in states[rules.tracker.issues_tab].by_identity:
             report.issues.append(
                 IssueRow(
-                    key=key,
+                    identity=identity,
                     date=today.isoformat(),
                     marker=target.marker,
                     classroom=target.label,
@@ -345,18 +357,20 @@ def _scan_submission(
         report.skipped[selection.reason] += 1
         return
     auto = rules.grades.auto_grade_and_return and cw.created_by_certver
-    if sub.key in state.keys:
-        report.already_logged += 1
-        if auto:
-            _grade_from_sheet(cw, sub, students, state, rules, report)
-        return
     learner = students.get(sub.user_id)
     if learner is None:
         report.errors.append(f"{target.label} / {cw.title}: learner {sub.user_id} not on roster")
         return
     identity = (normalize(target.label), normalize(cw.title), normalize(learner.full_name))
-    if selection.kind is not CheckKind.RESUBMISSION and identity in state.hand_logged:
-        report.hand_logged.append(f"{learner.full_name}: {target.label} / {cw.title}")
+    logged = _logged(state, sub.link, identity)
+    if len(logged) >= sub.turn_ins:
+        # Every turn-in already has a row (a resubmission adds one more turn-in).
+        if sub.link and sub.link in state.by_link:
+            report.already_logged += 1
+        else:
+            report.hand_logged.append(f"{learner.full_name}: {target.label} / {cw.title}")
+        if auto:
+            _grade_from_sheet(cw, sub, learner, logged[-1], rules, report)
         return
 
     try:
@@ -372,7 +386,8 @@ def _scan_submission(
     report.rows.append(
         LogRow(
             tab=target.tab,
-            key=sub.key,
+            identity=identity,
+            turn_ins=sub.turn_ins,
             date=today.isoformat(),
             classroom=target.label,
             course=cw.title,
@@ -408,22 +423,24 @@ def _grade_job(
 def _grade_from_sheet(
     cw: CourseWork,
     sub: Submission,
-    students: dict[str, Learner],
-    state: TabState,
+    learner: Learner,
+    outcome_cell: str,
     rules: Rules,
     report: RunReport,
 ) -> None:
-    """A logged submission that's still turned in: apply the sheet's Outcome if Pass or Fail.
+    """A logged submission that's still turned in: apply its latest row's Outcome if set.
 
     This covers a grade that failed to apply on an earlier run, and a marker resolving a
-    Needs review row by changing its Outcome to Pass or Fail.
+    "please review" row by setting its Outcome to Pass or Fail.
     """
-    by_value = {value: Outcome(code) for code, value in rules.sheet_values.outcomes.items()}
-    outcome = by_value.get(state.outcomes.get(sub.key, ""))
+    by_value = {
+        value: Outcome(code) for code, value in rules.sheet_values.outcomes.items() if value
+    }
+    outcome = by_value.get(outcome_cell)
     if outcome in (Outcome.PASS, Outcome.FAIL):
-        learner = students.get(sub.user_id)
-        name = learner.full_name if learner else sub.user_id
-        report.to_grade.append(_grade_job(sub, cw, name, outcome, rules, from_sheet=True))
+        report.to_grade.append(
+            _grade_job(sub, cw, learner.full_name, outcome, rules, from_sheet=True)
+        )
 
 
 def build_notes(
@@ -433,21 +450,20 @@ def build_notes(
     rules: Rules,
     auto: bool = False,
 ) -> str:
-    """Notes cell: the grade, every check's result, then the learner comment."""
+    """Notes cell: the grade (or "Please review"), every check's result, then the comment."""
     if decision.outcome is Outcome.NEEDS_REVIEW:
-        grade = "Grade: marker decides"
+        why = "; ".join(decision.notes) or "see the checks"
+        first = f"Please review: {why}"
         if auto:
-            grade += " (set Outcome to Pass or Fail; Cert Ver grades and returns it next run)"
+            first += " (set Outcome; Cert Ver grades and returns it on the next run)"
     else:
         points = rules.grades.pass_ if decision.outcome is Outcome.PASS else rules.grades.fail
-        grade = f"Grade {points}"
+        first = f"Grade {points}"
         if auto:
-            grade += " (Cert Ver grades and returns it in Classroom)"
-    parts = [grade]
+            first += " (Cert Ver grades and returns it in Classroom)"
+    parts = [first]
     if decision.checks:
         parts.append(f"Checks: {decision.checks}")
-    if decision.notes:
-        parts.append("Needs review: " + "; ".join(decision.notes))
     if decision.comment:
         parts.append(f"Suggested comment: {decision.comment}")
     if draft := draft_note(kind, draft_grade, decision.outcome, rules):
@@ -487,11 +503,16 @@ def _write(
     states = _read_states(tracker, layouts, issues_layout)
     data: list[tuple[str, list[list[str]]]] = []
     for tab, layout in layouts.items():
-        new = [r for r in report.rows if r.tab == tab and r.key not in states[tab].keys]
+        new = [
+            r
+            for r in report.rows
+            if r.tab == tab and len(_logged(states[tab], r.link, r.identity)) < r.turn_ins
+        ]
         if new:
             cells = [layout.to_cells(r.cells()) for r in new]
             data.append((layout.row_range(states[tab].next_row, len(cells)), cells))
-    new_issues = [i for i in report.issues if i.key not in states[issues_layout.tab].keys]
+    issues_state = states[issues_layout.tab]
+    new_issues = [i for i in report.issues if i.identity not in issues_state.by_identity]
     if new_issues:
         cells = [issues_layout.to_cells(i.cells()) for i in new_issues]
         data.append(

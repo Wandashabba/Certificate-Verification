@@ -146,7 +146,7 @@ def map_courses(
 
 
 class TabLayout(BaseModel):
-    """Where a log tab's fields live. Must include a `key` column."""
+    """Where a tab's fields live (field name -> column letter)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -177,36 +177,57 @@ class TabLayout(BaseModel):
         return cells
 
 
+LINK_FORMULA = re.compile(r'^=HYPERLINK\(\s*"((?:[^"]|"")*)"', re.IGNORECASE)
+
+
+def link_in(formula: str) -> str | None:
+    """The URL of a =HYPERLINK("url", "text") cell, or None."""
+    m = LINK_FORMULA.match(formula.strip())
+    return m.group(1).replace('""', '"') if m else None
+
+
 class TabState(BaseModel):
-    keys: set[str]
-    outcomes: dict[str, str] = {}  # key -> Outcome cell as it is now (markers may edit it)
-    hand_logged: set[tuple[str, ...]]  # normalised identity of rows without a key
+    """What a tab already holds, without any key column of our own.
+
+    Rows Cert Ver writes link the learner's name to their submission, so the link
+    identifies them. Rows typed by hand are recognised by their identity fields
+    (e.g. classroom, course, learner). Values are the Outcome cells, in sheet order.
+    """
+
+    by_link: dict[str, list[str]] = {}
+    by_identity: dict[tuple[str, ...], list[str]] = {}
     next_row: int
 
 
 def read_tab_state(
-    layout: TabLayout, rows: list[list[str]], identity: tuple[str, ...] = ()
+    layout: TabLayout,
+    shown: list[list[str]],
+    formulas: list[list[str]],
+    identity: tuple[str, ...],
+    link_field: str | None = None,
 ) -> TabState:
-    """`rows` is the result of reading `layout.data_range()`."""
+    """`shown` and `formulas` are `layout.data_range()` read as displayed and as formulas."""
     offset = column_index(layout.first_col)
 
     def cell(row: list[str], field: str) -> str:
+        if field not in layout.columns:
+            return ""
         i = column_index(layout.columns[field]) - offset
         return row[i].strip() if i < len(row) else ""
 
-    keys: set[str] = set()
-    outcomes: dict[str, str] = {}
-    hand_logged: set[tuple[str, ...]] = set()
-    for row in rows:
-        if key := cell(row, "key"):
-            keys.add(key)
-            if "outcome" in layout.columns:
-                outcomes[key] = cell(row, "outcome")
-        elif identity and any(row):
-            hand_logged.add(tuple(normalize(cell(row, f)) for f in identity))
-    return TabState(
-        keys=keys,
-        outcomes=outcomes,
-        hand_logged=hand_logged,
-        next_row=layout.first_row + len(rows),
-    )
+    by_link: dict[str, list[str]] = {}
+    by_identity: dict[tuple[str, ...], list[str]] = {}
+    for i in range(max(len(shown), len(formulas))):
+        row = shown[i] if i < len(shown) else []
+        raw = formulas[i] if i < len(formulas) else []
+        if not any(row) and not any(raw):
+            continue
+        outcome = cell(row, "outcome")
+        link = link_in(cell(raw, link_field)) if link_field else None
+        if link:
+            by_link.setdefault(link, []).append(outcome)
+        else:
+            key = tuple(normalize(cell(row, f)) for f in identity)
+            by_identity.setdefault(key, []).append(outcome)
+    rows = max(len(shown), len(formulas))
+    return TabState(by_link=by_link, by_identity=by_identity, next_row=layout.first_row + rows)

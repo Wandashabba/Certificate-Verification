@@ -13,7 +13,7 @@ GRADED = RUN_HEADERS.index("Graded & returned")
 def _row(outcome):
     return LogRow(
         tab="t",
-        key="k",
+        identity=("c", "x", "l"),
         date="d",
         classroom="c",
         course="x",

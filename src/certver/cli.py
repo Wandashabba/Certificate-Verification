@@ -330,8 +330,7 @@ def _record_run(
     tab = rules.tracker.runs_tab
     try:
         if tab not in tracker.tabs():
-            console.print(f"[yellow]No {tab!r} tab; run `certver tracker add-runs-tab`.[/]")
-            return
+            return  # optional: Cert Ver never adds tabs to the team's sheet
         duration = (datetime.now(started.tzinfo) - started).total_seconds()
         append_run(tracker, tab, run_row(report, started, duration, failure))
     except Exception as exc:  # noqa: BLE001
@@ -417,7 +416,7 @@ def _write_csv(report: RunReport, path: Path) -> None:
         "outcome_value",
         "reason_value",
         "notes",
-        "key",
+        "link",
     ]
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")

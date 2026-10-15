@@ -53,7 +53,7 @@ uv run certver scan                           # verify and write to the tracker
 ```
 
 - A live `scan` refuses to write if any Outcome/Reason value in `config/rules.yaml` is missing from the sheet's dropdowns. Run `doctor` and fill in the `TODO`s first.
-- Re-running is safe. Each turn-in is logged once (hidden key in column H), and a resubmission gets a new row.
+- Re-running is safe. Each turn-in is logged once (recognised by the submission link on the learner's name), and a resubmission gets a new row. Cert Ver only adds rows; it never changes the sheet's columns or tabs.
 - Gemini results are cached in `.certver/cache.db` (observations only, no files), so a dry run followed by a live run doesn't pay twice. `--max-verifications` caps Gemini calls per run (default 200).
 - Temporary failures (Drive or Gemini outages) write no row; the next run retries them. A run summary is saved to `.certver/runs/`.
 

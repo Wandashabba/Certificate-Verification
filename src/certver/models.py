@@ -133,6 +133,19 @@ class Submission(_Frozen):
         return returned_before or self.assigned_grade is not None
 
     @property
+    def turn_ins(self) -> int:
+        """How many times this was turned in for marking: 1, plus 1 per return-and-resubmit.
+
+        Each turn-in deserves one row, so a submission with fewer rows than this still
+        needs checking.
+        """
+        latest = self.turned_in_at
+        returns = sum(
+            e.state == "RETURNED" and (latest is None or e.at < latest) for e in self.history
+        )
+        return 1 + returns
+
+    @property
     def key(self) -> str:
         """Idempotency key: one per turn-in, so resubmissions get their own row."""
         at = self.turned_in_at.isoformat() if self.turned_in_at else "unknown"
