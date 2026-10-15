@@ -19,6 +19,7 @@ from certver.pipeline import ConfigError, RunReport, course_wanted, scan
 from certver.rules import Rules, load_rules
 from certver.settings import Settings, set_env_value
 from certver.sheet.runs import RUN_HEADERS, append_run, run_row
+from certver.verify.credly import CredlyReader
 from certver.verify.submission import Verifier
 from certver.verify.vision import Extractor, FatalExtractionError, make_client
 from certver.workspace import auth, classroom, drive, sheets
@@ -237,6 +238,7 @@ def scan_cmd(
         cache=cache,
         rules=rules,
         max_calls=max_verifications,
+        credly=CredlyReader(),
     )
     tracker = sheets.GoogleSheets(sheets.service(creds), settings.tracker_spreadsheet_id)
     tz = ZoneInfo(settings.timezone)

@@ -139,3 +139,74 @@ def test_completion_uses_the_matched_courses_own_status():
 )
 def test_completion_falls_back_to_page_signals(courses, evidence, expected):
     assert completion_verdict(_page(*courses, evidence=evidence), "X")[0] is expected
+
+
+# Cases from the first full dry run (2026-10-15).
+HCM = [
+    "Course 1: SAP SuccessFactors Platform Introduction Academy (THR80)",
+    "Course 1: SAP SuccessFactors Platform Introduction Academy",
+    "Course 2: SAP SuccessFactors Platform: Reporting Academy (THR92)",
+    "Course 3: SAP Certified – SAP SuccessFactors People Analytics: Reporting (E_HR)",
+    "Course 5: SAP SuccessFactors Employee Central Position Management Academy (THR83)",
+]
+
+
+def _hcm(assignment, seen):
+    return course_verdict([assignment], [seen], TH, [t for t in HCM if t != assignment])
+
+
+def test_same_course_in_two_assignments_is_not_a_rival():
+    verdict, _, _ = _hcm(HCM[0], "SAP SuccessFactors Platform Introduction Academy")
+    assert verdict is Verdict.YES
+
+
+def test_long_cut_off_title_matches_when_it_names_one_course():
+    verdict, _, _ = _hcm(HCM[0], "SAP SuccessFactors Platform Introduction Academ...")
+    assert verdict is Verdict.YES
+
+
+def test_title_shortened_in_the_middle_matches_piece_by_piece():
+    verdict, _, _ = _hcm(HCM[4], "SAP SuccessFactors Employee Central Pos... Management Academy")
+    assert verdict is Verdict.YES
+
+
+def test_shortened_title_hiding_the_distinguishing_words_stays_unclear():
+    # "People Analytics" is hidden: too little of the name is visible to be sure.
+    verdict, _, _ = _hcm(HCM[3], "SAP Certified - SAP SuccessFac... Reporting")
+    assert verdict is Verdict.UNCLEAR
+
+
+def test_slightly_closer_to_another_assignment_is_never_a_fail():
+    titles = [
+        "Course 1: Positioning SAP Business Suite",
+        "Course 4: SAP Certified - Positioning SAP Business Suite",
+    ]
+    seen = "SAP Certified - Positioning SAP Business AI Solutions as Part of SAP Business Suite"
+    verdict, _, _ = course_verdict([titles[0]], [seen], TH, [titles[1]])
+    assert verdict is Verdict.UNCLEAR
+
+
+def test_another_courses_exact_title_is_a_different_course():
+    verdict, _, _ = _hcm(HCM[3], "SAP SuccessFactors Platform: Reporting Academy")
+    assert verdict is Verdict.NO
+
+
+def test_cut_off_that_fits_two_courses_stays_unclear():
+    verdict, _, _ = _hcm(HCM[0], "SAP SuccessFactors Pla...")
+    assert verdict is Verdict.UNCLEAR
+
+
+@pytest.mark.parametrize(
+    ("given", "family", "seen", "expected"),
+    [
+        ("Habiba", "Ismail", "Habiba", Verdict.NO_EVIDENCE),  # only one name: fail
+        ("Bridgette", "Matshidiso", "Matshidiso", Verdict.NO_EVIDENCE),
+        ("Nangamso", "X", "Nangamso Xengana", Verdict.YES),  # roster has an initial
+        ("Timmy", "Omburo", "Timothy Allan Omburo", Verdict.UNCLEAR),  # nickname: a person decides
+        ("Lindy", "Cele", "Lindelo Cele", Verdict.UNCLEAR),
+        ("Nthabiseng", "Hope", "Nthabiseng Selolo", Verdict.UNCLEAR),
+        ("Sizwe", "", "Sizwe", Verdict.YES),  # roster without a surname
+    ],
+)
+def test_names_from_the_real_run(given, family, seen, expected):
+    assert name_verdict(given, family, seen, TH)[0] is expected

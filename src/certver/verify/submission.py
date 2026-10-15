@@ -7,6 +7,7 @@ from googleapiclient.errors import HttpError
 from certver.cache import ExtractionCache
 from certver.models import Assessment, Attachment, Decision, Extraction, Learner
 from certver.rules import Rules
+from certver.verify.credly import CredlyError, CredlyReader, is_credly
 from certver.verify.decide import assess, decide
 from certver.verify.media import Media, Unsupported, normalize
 from certver.verify.vision import PROMPT_VERSION, ExtractionError, Extractor
@@ -33,12 +34,14 @@ class Verifier:
         cache: ExtractionCache,
         rules: Rules,
         max_calls: int,
+        credly: CredlyReader | None = None,
     ) -> None:
         self._fetch = fetch
         self._extractor = extractor
         self._cache = cache
         self._rules = rules
         self._max_calls = max_calls
+        self._credly = credly
         self.calls = 0
 
     def verify(
@@ -57,6 +60,12 @@ class Verifier:
     def _assess(
         self, att: Attachment, learner: Learner, expected: list[str], others: list[str]
     ) -> Assessment:
+        if att.kind == "link" and self._credly and is_credly(att.url):
+            try:
+                extraction = self._credly.read(att.url)
+            except CredlyError as exc:
+                return Assessment(attachment_title=att.title, problem=f"Credly link: {exc}")
+            return assess("Credly badge", extraction, learner, expected, self._rules, others)
         if att.kind != "drive_file" or att.id is None:
             return Assessment(attachment_title=att.title, problem=NON_FILE_PROBLEMS[att.kind])
         try:
