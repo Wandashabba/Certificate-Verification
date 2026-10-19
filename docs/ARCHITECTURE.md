@@ -327,7 +327,7 @@ Google lets an app grade and return work **only on coursework that the same Clou
 | D | Learner name | Roster full name, as a `=HYPERLINK` to the learner's submission in Classroom |
 | E | Outcome | `Pass (100)` / `Fail (0)` (the tracker's dropdown); **blank** for Please review |
 | F | Reason (if Fail) | The tracker's Reason dropdown value; blank otherwise |
-| G | Notes | `Grade 100` / `Grade 0` or `Please review: …`, then every check's result, the suggested comment, the draft-grade flag and "Resubmission" |
+| G | Notes | Plain words for the marker, only what's wrong or needs checking: empty for a clean Pass; e.g. "No attachment.", "Only part of the name shown: “Habiba”.", "Check the course: “…” fits more than one assignment."; plus "Resubmission." or a wrong draft grade. No symbols, scores, grades or suggested comments (owner, 2026-10-19) |
 
 **Cert Ver never changes the sheet's structure** (owner, 2026-10-15): no extra columns, no hidden columns, no new tabs. It only adds rows in the existing columns. A Runs summary is written only if the tracker already has a Runs tab.
 
@@ -335,7 +335,7 @@ Google lets an app grade and return work **only on coursework that the same Clou
 
 - **Cert Ver's rows** are recognised by the submission link on the learner's name (read with `valueRenderOption=FORMULA`). The link identifies one learner's submission for one assignment.
 - **Rows typed by hand** have no link and are recognised by (classroom, course, learner), normalised.
-- **One row per turn-in:** every row Cert Ver writes ends its Notes with the turn-in it covers ("Turned in 2026-09-09 05:26", South African time). A submission is skipped when a row matches its latest turn-in exactly, so a resubmission gets a new row and a re-run of the same turn-in is a no-op.
+- **One row per turn-in:** every row Cert Ver writes records the turn-in it covers (South African time) inside the learner-name link formula as `&T(N("2026-09-09 05:26"))`, which shows nothing in the cell. Rows written 15 Oct kept it at the end of Notes; on 2026-10-19 it was moved into the link when those Notes were cleaned up. A submission is skipped when a row matches its latest turn-in exactly, so a resubmission gets a new row and a re-run of the same turn-in is a no-op.
 - **Rows without that note** (typed by hand, or written before the note existed) cover every turn-in up to the row's Date: a row dated on or after the latest turn-in counts as logged. Counting rows against turn-ins doesn't work, because learners resubmitted before Cert Ver existed (found on the first live run, 2026-10-15).
 - **Issues:** an Ungraded course is recognised by (classroom, issue), so it's logged once.
 - The same check runs again right before writing, against a fresh read.
