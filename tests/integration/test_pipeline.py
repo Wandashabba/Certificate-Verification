@@ -310,3 +310,16 @@ def test_rows_written_before_turn_in_notes_still_count_by_date():
     verifier = FakeVerifier()
     report = _scan(_classroom(), sheet, verifier)
     assert verifier.calls == 0 and report.already_logged == 1
+
+
+def test_rows_for_returned_work_are_kept_and_never_rewritten():
+    # Wandile grades and returns the work: its row stays exactly as it was, and a new
+    # turn-in from someone else is added below it.
+    sheet = _sheet()
+    _scan(_classroom(), sheet)
+    kept = list(sheet.data[LOG][3])
+    returned = submission(state="RETURNED", assignedGrade=100)
+    other = submission(id="s2", user_id="u2")
+    report = _scan(_classroom([returned, other]), sheet)
+    assert sheet.data[LOG][3] == kept
+    assert report.rows_written == 1 and "Sipho Mokoena" in sheet.data[LOG][4][3]
