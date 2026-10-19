@@ -39,7 +39,6 @@ from certver.sheet.tracker import (
     parse_my_classrooms,
     read_tab_state,
     sanitize,
-    turned_in_note,
 )
 from certver.verify.matching import normalize
 from certver.verify.submission import BudgetExhausted
@@ -102,7 +101,8 @@ class LogRow(BaseModel):
             "date": self.date,
             "classroom": sanitize(self.classroom),
             "course": sanitize(self.course),
-            "learner": hyperlink(self.link, self.learner),
+            # The turn-in time rides inside the link formula, invisible to markers.
+            "learner": hyperlink(self.link, self.learner, self.turned_in),
             "outcome": self.outcome_value,
             "reason": self.reason_value or "",
             "notes": sanitize(self.notes),
@@ -437,9 +437,7 @@ def _scan_submission(
             outcome_value=values.outcomes[decision.outcome.value],
             reason_code=decision.reason_code,
             reason_value=values.reasons.get(decision.reason_code) if decision.reason_code else None,
-            notes=build_notes(
-                decision, selection.kind, sub.draft_grade, rules, auto=auto, turned_in=turned_in
-            ),
+            notes=build_notes(decision, selection.kind, sub.draft_grade, rules, auto=auto),
         )
     )
 
@@ -491,47 +489,37 @@ def build_notes(
     draft_grade: float | None,
     rules: Rules,
     auto: bool = False,
-    turned_in: str | None = None,
 ) -> str:
-    """Notes cell: the grade (or "Please review"), every check's result, then the comment."""
-    if decision.outcome is Outcome.NEEDS_REVIEW:
-        why = "; ".join(decision.notes) or "see the checks"
-        first = f"Please review: {why}"
-        if auto:
-            first += " (set Outcome; Cert Ver grades and returns it on the next run)"
-    else:
-        points = rules.grades.pass_ if decision.outcome is Outcome.PASS else rules.grades.fail
-        first = f"Grade {points}"
-        if auto:
-            first += " (Cert Ver grades and returns it in Classroom)"
-    parts = [first]
-    if decision.checks:
-        parts.append(f"Checks: {decision.checks}")
-    if decision.comment:
-        parts.append(f"Suggested comment: {decision.comment}")
+    """Notes cell, for the marker: only what's wrong or needs checking, in plain words.
+
+    A Pass with nothing to flag leaves Notes empty; the Outcome column already says it.
+    """
+    parts = list(decision.notes)
     if draft := draft_note(kind, draft_grade, decision.outcome, rules):
         parts.append(draft)
     if kind is CheckKind.RESUBMISSION:
         parts.append("Resubmission")
-    if turned_in:
-        parts.append(turned_in_note(turned_in))  # how later runs know this turn-in is logged
-    return " | ".join(parts)
+    if auto and decision.outcome is Outcome.NEEDS_REVIEW:
+        parts.append("Set the Outcome and Cert Ver grades and returns it on the next run")
+    elif auto:
+        parts.append("Graded and returned in Classroom by Cert Ver")
+    return "".join(f"{p}. " for p in parts).strip()
 
 
 def draft_note(
     kind: CheckKind | None, draft_grade: float | None, outcome: Outcome, rules: Rules
 ) -> str | None:
     if kind is CheckKind.INVALID_DRAFT:
-        return f"Draft grade {draft_grade:g} is invalid (must be 0 or 100)"
+        return f"Draft grade {draft_grade:g} isn't 0 or 100"
     if kind not in (CheckKind.DRAFT_100, CheckKind.DRAFT_0) or draft_grade is None:
         return None
     draft = int(draft_grade)
     if outcome is Outcome.NEEDS_REVIEW:
-        return f"Draft {draft}: unconfirmed"
+        return f"Draft grade is {draft}"
     expected = rules.grades.pass_ if outcome is Outcome.PASS else rules.grades.fail
     if draft == expected:
-        return f"Draft {draft}: correct"
-    return f"Draft {draft}: INCORRECT, should be {expected}"
+        return None  # nothing to flag
+    return f"Draft grade {draft} is wrong, should be {expected}"
 
 
 def _write(

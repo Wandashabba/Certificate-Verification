@@ -67,8 +67,9 @@ def test_pass_and_fail_are_graded_and_returned_needs_review_is_not():
     report = _scan(classroom, sheet)
     assert classroom.graded == {THANDI: 100, SIPHO: 0}
     assert report.graded == 2
-    assert "Cert Ver grades and returns it" in _outcome_cell(sheet, "Thandi Nkosi")[6]
-    assert _outcome_cell(sheet, "Lerato Dube")[6].startswith("Please review:")
+    assert (
+        _outcome_cell(sheet, "Thandi Nkosi")[6] == "Graded and returned in Classroom by Cert Ver."
+    )
     assert (
         "Cert Ver grades and returns it on the next run" in _outcome_cell(sheet, "Lerato Dube")[6]
     )
@@ -91,7 +92,7 @@ def test_assignments_made_in_classroom_are_never_graded():
     classroom, sheet = _classroom(created_by_certver=False), _sheet()
     report = _scan(classroom, sheet)
     assert classroom.graded == {} and report.to_grade == []
-    assert "Cert Ver grades" not in _outcome_cell(sheet, "Thandi Nkosi")[6]
+    assert "Cert Ver" not in _outcome_cell(sheet, "Thandi Nkosi")[6]
 
 
 def test_dry_run_grades_nothing():

@@ -89,7 +89,7 @@ def test_cut_off_title_that_fits_two_assignments_is_never_a_match():
     # "Positioning SAP Busines..." could be Business Suite or Business Data Cloud.
     verdict, detail, _ = _verdict(ASSIGNMENTS[0], ["Positioning SAP Busines..."])
     assert verdict is Verdict.UNCLEAR
-    assert "also fits another assignment" in detail
+    assert detail == "Check the course: “Positioning SAP Busines...” fits more than one assignment"
 
 
 def test_very_short_cut_off_title_is_unclear():

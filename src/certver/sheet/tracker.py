@@ -24,15 +24,28 @@ def sanitize(value: str) -> str:
 CLASSROOM_LINK = re.compile(r"^https://classroom\.google\.com/[A-Za-z0-9/_\-?=&#.%]+$")
 
 
-def hyperlink(url: str | None, text: str) -> str:
+STAMP = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+
+
+def hyperlink(url: str | None, text: str, stamp: str | None = None) -> str:
     """A clickable cell: =HYPERLINK(url, text). Plain text unless the URL is a Classroom link.
+
+    `stamp` (the turn-in time a row covers) is kept inside the formula as &T(N("...")),
+    which adds nothing to what the cell shows: N() of text is 0 and T() of a number is "".
+    Later runs read it back to tell a resubmission from a row already logged.
 
     Both parts are string literals inside the formula, with quotes doubled, so neither can
     inject a formula of its own.
     """
     if not url or not CLASSROOM_LINK.match(url):
         return sanitize(text)
-    return '=HYPERLINK("{}","{}")'.format(url.replace('"', '""'), text.replace('"', '""'))
+    label = '"{}"'.format(text.replace('"', '""'))
+    if stamp and STAMP.match(stamp):
+        label += f'&T(N("{stamp}"))'
+    return '=HYPERLINK("{}",{})'.format(url.replace('"', '""'), label)
+
+
+STAMP_IN_FORMULA = re.compile(r'&T\(N\("(\d{4}-\d{2}-\d{2} \d{2}:\d{2})"\)\)\)\s*$')
 
 
 # --- My Classrooms ---------------------------------------------------------------------
@@ -187,14 +200,10 @@ def link_in(formula: str) -> str | None:
     return m.group(1).replace('""', '"') if m else None
 
 
+# Rows written before 2026-10-19 kept the turn-in time at the end of Notes.
 TURNED_IN_NOTE = re.compile(r"Turned in (\d{4}-\d{2}-\d{2} \d{2}:\d{2})")
 SHEETS_EPOCH = date(1899, 12, 30)  # day 0 of a Sheets date serial
 DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y", "%d %b %Y", "%d %B %Y")
-
-
-def turned_in_note(stamp: str) -> str:
-    """The Notes text that records which turn-in a row covers."""
-    return f"Turned in {stamp}"
 
 
 def parse_sheet_date(raw: str, shown: str) -> date | None:
@@ -258,11 +267,13 @@ def read_tab_state(
         raw = formulas[i] if i < len(formulas) else []
         if not any(row) and not any(raw):
             continue
-        note = TURNED_IN_NOTE.search(cell(row, "notes"))
+        # The turn-in time: inside the link formula, or (older rows) at the end of Notes.
+        stamp = STAMP_IN_FORMULA.search(cell(raw, link_field)) if link_field else None
+        stamp = stamp or TURNED_IN_NOTE.search(cell(row, "notes"))
         seen = RowSeen(
             outcome=cell(row, "outcome"),
             logged_on=parse_sheet_date(cell(raw, "date"), cell(row, "date")),
-            turned_in=note.group(1) if note else None,
+            turned_in=stamp.group(1) if stamp else None,
         )
         link = link_in(cell(raw, link_field)) if link_field else None
         if link:

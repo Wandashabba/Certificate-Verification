@@ -5,7 +5,7 @@ import re
 from certver.models import Decision, Outcome
 from certver.sheet.schema import Dropdown, column_index
 
-HYPERLINK = re.compile(r'^=HYPERLINK\("(?:[^"]|"")*","((?:[^"]|"")*)"\)$')
+HYPERLINK = re.compile(r'^=HYPERLINK\("(?:[^"]|"")*","((?:[^"]|"")*)"(?:&T\(N\("[^"]*"\)\))?\)$')
 
 
 def _displayed(value: str) -> str:

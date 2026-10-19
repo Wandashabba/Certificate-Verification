@@ -6,38 +6,53 @@ from tests.factories import rules
 RULES = rules()
 
 
-def test_draft_note():
-    assert draft_note(CheckKind.DRAFT_100, 100, Outcome.PASS, RULES) == "Draft 100: correct"
+def test_draft_note_only_flags_what_matters():
+    assert draft_note(CheckKind.DRAFT_100, 100, Outcome.PASS, RULES) is None  # draft is right
     assert draft_note(CheckKind.DRAFT_0, 0, Outcome.PASS, RULES) == (
-        "Draft 0: INCORRECT, should be 100"
+        "Draft grade 0 is wrong, should be 100"
     )
     assert draft_note(CheckKind.DRAFT_100, 100, Outcome.NEEDS_REVIEW, RULES) == (
-        "Draft 100: unconfirmed"
+        "Draft grade is 100"
     )
-    assert "invalid" in draft_note(CheckKind.INVALID_DRAFT, 50, Outcome.PASS, RULES)
+    assert draft_note(CheckKind.INVALID_DRAFT, 50, Outcome.PASS, RULES) == (
+        "Draft grade 50 isn't 0 or 100"
+    )
     assert draft_note(CheckKind.BLANK, None, Outcome.PASS, RULES) is None
 
 
-def test_notes_for_needs_review():
-    d = Decision(outcome=Outcome.NEEDS_REVIEW, checks="? Name unclear", notes=("Name unclear",))
-    notes = build_notes(d, CheckKind.BLANK, None, RULES)
-    assert notes == "Please review: Name unclear | Checks: ? Name unclear"
+def test_pass_leaves_notes_empty():
+    d = Decision(outcome=Outcome.PASS, checks="✓ Name matches")
+    assert build_notes(d, CheckKind.BLANK, None, RULES) == ""
 
 
-def test_notes_for_fail_lead_with_grade_then_checks_then_comment():
+def test_fail_notes_say_only_what_is_wrong():
     d = Decision(
         outcome=Outcome.FAIL,
         reason_code="name_not_visible",
-        comment="Fix it.",
+        comment="Your name isn't visible. Please resubmit.",
         checks="✗ Name not visible · ✓ Course matches · ✓ Completion shown",
+        notes=("Name not visible",),
     )
-    notes = build_notes(d, CheckKind.DRAFT_100, 100, RULES)
-    assert notes == (
-        "Grade 0 | Checks: ✗ Name not visible · ✓ Course matches · ✓ Completion shown"
-        " | Suggested comment: Fix it. | Draft 100: INCORRECT, should be 0"
+    assert build_notes(d, CheckKind.DRAFT_100, 100, RULES) == (
+        "Name not visible. Draft grade 100 is wrong, should be 0."
     )
 
 
-def test_notes_for_pass():
-    d = Decision(outcome=Outcome.PASS, checks="✓ Name matches")
-    assert build_notes(d, CheckKind.BLANK, None, RULES) == "Grade 100 | Checks: ✓ Name matches"
+def test_review_notes_say_what_to_check():
+    d = Decision(outcome=Outcome.NEEDS_REVIEW, notes=("Check the name: shows “T. Nkosi”",))
+    assert build_notes(d, CheckKind.RESUBMISSION, None, RULES) == (
+        "Check the name: shows “T. Nkosi”. Resubmission."
+    )
+
+
+def test_no_symbols_scores_or_boilerplate():
+    d = Decision(
+        outcome=Outcome.FAIL,
+        reason_code="course_mismatch",
+        comment="This screenshot is for a different course.",
+        checks="✓ Name matches · ✗ Different course: “X” · ✓ Completion shown",
+        notes=("Different course: “X”",),
+    )
+    notes = build_notes(d, CheckKind.BLANK, None, RULES)
+    for slop in ("✓", "✗", "Checks:", "Grade ", "Suggested comment", "Turned in", "|"):
+        assert slop not in notes

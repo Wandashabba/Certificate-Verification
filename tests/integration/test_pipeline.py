@@ -101,7 +101,7 @@ def test_writes_row_at_row_4_with_the_trackers_labels_and_is_idempotent():
         "",
     ]
     # The learner's name links to the submission; nothing is written past Notes (G).
-    assert row[3] == f'=HYPERLINK("{submission().link}","Thandi Nkosi")'
+    assert row[3] == (f'=HYPERLINK("{submission().link}","Thandi Nkosi"&T(N("2026-10-02 11:00")))')
     assert len(row) == 7
     assert report.skipped["classroom not in My Classrooms"] == 1
 
@@ -122,15 +122,15 @@ def test_fail_row_has_reason_and_comment():
     _scan(_classroom(), sheet, FakeVerifier(Outcome.FAIL, "name_not_visible"))
     row = sheet.data[LOG][3]
     assert row[4:6] == ["Fail (0)", "Name missing"]
-    assert row[6].startswith("Grade 0 | ")
-    assert "Suggested comment: Please resubmit." in row[6]
+    # Notes carry only findings: no grade, no suggested comment.
+    assert "Grade" not in row[6] and "Suggested comment" not in row[6]
 
 
 def test_needs_review_leaves_outcome_blank():
     sheet = _sheet()
     _scan(_classroom(), sheet, FakeVerifier(Outcome.NEEDS_REVIEW))
     row = sheet.data[LOG][3]
-    assert row[4] == "" and row[6].startswith("Please review:")
+    assert row[4] == ""  # blank Outcome: not counted as marked until a marker decides
 
 
 def test_dry_run_writes_nothing():
@@ -189,7 +189,7 @@ def test_draft_grade_flag():
     _scan(
         _classroom([submission(draftGrade=100)]), sheet, FakeVerifier(Outcome.FAIL, "not_completed")
     )
-    assert "Draft 100: INCORRECT, should be 0" in sheet.data[LOG][3][6]
+    assert sheet.data[LOG][3][6] == "Draft grade 100 is wrong, should be 0."
 
 
 @pytest.mark.parametrize(
@@ -286,7 +286,9 @@ def test_resubmitted_before_cert_ver_existed_is_logged_once():
     )
     sheet = _sheet()
     assert _scan(_classroom([resub]), sheet).rows_written == 1
-    assert "Turned in 2026-09-09 05:26" in sheet.data[LOG][3][6]  # South African time
+    # The turn-in time (South African time) rides inside the link formula, not in Notes.
+    assert 'T(N("2026-09-09 05:26"))' in sheet.data[LOG][3][3]
+    assert "Turned in" not in sheet.data[LOG][3][6]
     again = _scan(_classroom([resub]), sheet)
     assert again.rows_written == 0 and again.already_logged == 1
 
@@ -323,3 +325,24 @@ def test_rows_for_returned_work_are_kept_and_never_rewritten():
     report = _scan(_classroom([returned, other]), sheet)
     assert sheet.data[LOG][3] == kept
     assert report.rows_written == 1 and "Sipho Mokoena" in sheet.data[LOG][4][3]
+
+
+def test_rows_from_before_the_link_stamp_still_count_by_their_notes():
+    # Rows written on 15 Oct kept the turn-in time at the end of Notes.
+    url = submission().link
+    sheet = _sheet(
+        [
+            [
+                "2026-10-15",
+                LABEL,
+                "SAP Analytics Cloud Basics",
+                f'=HYPERLINK("{url}","Thandi Nkosi")',
+                "Pass (100)",
+                "",
+                "Grade 100 | Checks: ✓ ... | Turned in 2026-10-02 11:00",
+            ]
+        ]
+    )
+    verifier = FakeVerifier()
+    assert _scan(_classroom(), sheet, verifier).already_logged == 1
+    assert verifier.calls == 0

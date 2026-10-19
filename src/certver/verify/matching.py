@@ -47,14 +47,14 @@ def name_verdict(
     if given >= th.name_yes and family >= th.name_yes:
         return Verdict.YES, "Name matches"
     if given < th.name_no and family < th.name_no:
-        return Verdict.NO, f"Name is different: “{seen.strip()}”"
+        return Verdict.NO, f"Different name: “{seen.strip()}”"
     if _incomplete(given_name, family_name, seen) or (
         # Only one of the two names is shown ("Habiba", "Matshidiso").
         len(seen_tokens) == 1 and max(given, family) >= th.name_yes
     ):
         # The marking guide: "only an initial or the name is cut off → Fail. Never guess."
-        return Verdict.NO_EVIDENCE, f"Name incomplete: “{seen.strip()}”"
-    return Verdict.UNCLEAR, f"Name unclear: “{seen.strip()}”"
+        return Verdict.NO_EVIDENCE, f"Only part of the name shown: “{seen.strip()}”"
+    return Verdict.UNCLEAR, f"Check the name: shows “{seen.strip()}”"
 
 
 def _incomplete(given_name: str, family_name: str, seen: str) -> bool:
@@ -140,7 +140,7 @@ def course_verdict(
     """
     seen = [s.strip() for s in seen_titles if normalize(s)]
     if not seen:
-        return Verdict.NO_EVIDENCE, "Course not visible", None
+        return Verdict.NO_EVIDENCE, "Course name not visible", None
     expected = [e for e in expected_titles if normalize(e)]
     # Pick the title on the page that fits this assignment best, judged on the visible text
     # alone (a page can list many courses, often shortened). The share rule then decides
@@ -166,7 +166,7 @@ def course_verdict(
         default=(0.0, 0.0),
     )
 
-    different = f"Course is different: “{best_seen}”"
+    different = f"Different course: “{best_seen}”"
     if rival_fit >= th.course_yes and rival_fit > best_fit:
         return Verdict.NO, different, best_seen  # it's another assignment's course
     if rival_fit >= th.course_yes and rival_fit >= best_fit - 0.5:
@@ -175,14 +175,14 @@ def course_verdict(
         # Another course fits about as well: never a match, and not clearly a mismatch.
         return (
             Verdict.UNCLEAR,
-            f"Course unclear: “{best_seen}” also fits another assignment",
+            f"Check the course: “{best_seen}” fits more than one assignment",
             best_seen,
         )
     if best_score >= th.course_yes:
         return Verdict.YES, "Course matches", best_seen
     if best_fit < th.course_no:
         return Verdict.NO, different, best_seen
-    return Verdict.UNCLEAR, f"Course unclear: “{best_seen}”", best_seen
+    return Verdict.UNCLEAR, f"Check the course: shows “{best_seen}”", best_seen
 
 
 def completion_verdict(extraction: Extraction, course_title: str | None) -> tuple[Verdict, str]:
@@ -204,4 +204,4 @@ def completion_verdict(extraction: Extraction, course_title: str | None) -> tupl
         return Verdict.NO, "Course not finished yet"
     if not evidence:
         return Verdict.NO_EVIDENCE, "Completion not shown"
-    return Verdict.UNCLEAR, "Completion unclear: shows both completed and in progress"
+    return Verdict.UNCLEAR, "Check completion: the page shows finished and unfinished courses"

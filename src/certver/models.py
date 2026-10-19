@@ -225,5 +225,5 @@ class Decision(_Frozen):
     outcome: Outcome
     reason_code: str | None = None
     comment: str | None = None
-    checks: str | None = None  # every check's result, e.g. "✗ Name not visible · ✓ Course …"
-    notes: tuple[str, ...] = ()
+    checks: str | None = None  # every check's result, for the terminal and debugging
+    notes: tuple[str, ...] = ()  # plain findings for the sheet, e.g. "Name not visible"

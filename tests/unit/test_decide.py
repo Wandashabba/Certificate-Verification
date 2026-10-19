@@ -68,7 +68,7 @@ def test_evidence_split_across_screenshots_needs_review():
     rest_only = assessment(name=Verdict.NO_EVIDENCE)
     d = decide([name_only, rest_only], TITLE, RULES)
     assert d.outcome is Outcome.NEEDS_REVIEW
-    assert "split" in d.notes[0]
+    assert d.notes == ("No single screenshot shows the name, course and completion together",)
 
 
 def test_single_edited_screenshot_is_not_called_split():
@@ -121,19 +121,18 @@ def test_unclear_check_is_marked_with_a_question_mark():
     a = assess("x.png", extraction(person_name_text="Thandiwe Nkosi"), learner(), [TITLE], RULES)
     d = decide([a], TITLE, RULES)
     assert d.outcome is Outcome.NEEDS_REVIEW
-    assert d.checks.startswith("? Name unclear: “Thandiwe Nkosi”")
-    assert d.notes == ("Name unclear",)
+    assert d.notes == ("Check the name: shows “Thandiwe Nkosi”",)
 
 
 def test_no_attachment_says_nothing_was_checked():
-    assert decide([], TITLE, RULES).checks == "No attachment: nothing to check"
+    assert decide([], TITLE, RULES).notes == ("No attachment",)
 
 
 def test_initials_only_is_a_fail_not_a_guess():
     a = assess("x.png", extraction(person_name_text="T. Nkosi"), learner(), [TITLE], RULES)
     d = decide([a], TITLE, RULES)
     assert (d.outcome, d.reason_code) == (Outcome.FAIL, "name_not_visible")
-    assert d.checks.startswith("✗ Name incomplete: “T. Nkosi”")
+    assert d.notes == ("Only part of the name shown: “T. Nkosi”",)
 
 
 def test_cropped_or_blurry_fails_unless_everything_is_still_readable():

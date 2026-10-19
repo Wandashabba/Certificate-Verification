@@ -52,7 +52,9 @@ def checks_line(a: Assessment) -> str:
 
 def decide(assessments: list[Assessment], assignment_title: str, rules: Rules) -> Decision:
     if not assessments:
-        return _fail(["no_attachment"], assignment_title, rules, "No attachment: nothing to check")
+        return _fail(
+            ["no_attachment"], assignment_title, rules, "No attachment", ("No attachment",)
+        )
 
     decisions = [_decide_one(a, assignment_title, rules) for a in assessments]
     for decision in decisions:
@@ -72,7 +74,7 @@ def decide(assessments: list[Assessment], assignment_title: str, rules: Rules) -
         return Decision(
             outcome=Outcome.NEEDS_REVIEW,
             checks=" | ".join(f"[{a.attachment_title}] {checks_line(a)}" for a in assessable),
-            notes=("Evidence split across screenshots: no single attachment shows all three",),
+            notes=("No single screenshot shows the name, course and completion together",),
         )
 
     _, best = max(
@@ -85,8 +87,17 @@ def decide(assessments: list[Assessment], assignment_title: str, rules: Rules) -
 def _decide_one(a: Assessment, assignment_title: str, rules: Rules) -> Decision:
     where = f"[{a.attachment_title}] " if a.attachment_title else ""
     if a.problem:
-        return Decision(outcome=Outcome.NEEDS_REVIEW, checks=f"{where}Not checked: {a.problem}")
+        return Decision(
+            outcome=Outcome.NEEDS_REVIEW,
+            checks=f"{where}Not checked: {a.problem}",
+            notes=(f"Couldn't check the attachment: {a.problem}",),
+        )
     line = checks_line(a)
+    findings = tuple(
+        getattr(a, field + "_detail")
+        for field, _ in CHECK_LABELS
+        if getattr(a, field) is not Verdict.YES
+    )
     verdicts = {"name": a.name, "course": a.course, "completion": a.completion}
     poorly_readable = a.image_quality in POOR_QUALITY and any(
         v is not Verdict.YES for v in verdicts.values()
@@ -94,20 +105,16 @@ def _decide_one(a: Assessment, assignment_title: str, rules: Rules) -> Decision:
     if poorly_readable and not a.looks_edited:
         # The marking guide: "blurry, cropped or too small to read → Fail".
         codes = ["image_quality", *(c for c in _failed_codes(a) if c != "image_quality")]
-        return _fail(codes, assignment_title, rules, line)
+        return _fail(
+            codes, assignment_title, rules, line, ("Screenshot is cropped or unclear", *findings)
+        )
     if Verdict.UNCLEAR in verdicts.values() or a.looks_edited:
-        why = [
-            f"{label} unclear"
-            for field, label in CHECK_LABELS
-            if verdicts[field] is Verdict.UNCLEAR
-        ]
-        if a.looks_edited:
-            why.append("image looks edited")
-        return Decision(outcome=Outcome.NEEDS_REVIEW, checks=line, notes=(", ".join(why),))
+        edited = ("Check the image: it looks edited",) if a.looks_edited else ()
+        return Decision(outcome=Outcome.NEEDS_REVIEW, checks=line, notes=(*findings, *edited))
 
     failed = _failed_codes(a)
     if failed:
-        return _fail(failed, assignment_title, rules, line)
+        return _fail(failed, assignment_title, rules, line, findings)
     return Decision(outcome=Outcome.PASS, checks=line)
 
 
@@ -129,7 +136,13 @@ def _failed_codes(a: Assessment) -> list[str]:
     return list(dict.fromkeys(mismatches + missing))
 
 
-def _fail(codes: list[str], assignment_title: str, rules: Rules, checks: str) -> Decision:
+def _fail(
+    codes: list[str],
+    assignment_title: str,
+    rules: Rules,
+    checks: str,
+    findings: tuple[str, ...] = (),
+) -> Decision:
     """Fail with the first code as the Reason, and one comment covering every failed check."""
     comments = [
         rules.comments[c].format(assignment=assignment_title) for c in codes if c in rules.comments
@@ -139,6 +152,7 @@ def _fail(codes: list[str], assignment_title: str, rules: Rules, checks: str) ->
         reason_code=codes[0],
         comment=" ".join(dict.fromkeys(comments)) or None,
         checks=checks,
+        notes=findings,
     )
 
 
