@@ -270,3 +270,32 @@ def test_a_different_certification_is_still_a_different_course():
     )
     seen = "SAP Certified - SAP SuccessFactors Employee Central Core and Position Management"
     assert course_verdict([exam], [seen], TH, [other_exam])[0] is Verdict.NO
+
+
+def test_confirmed_rename_in_rules_passes():
+    # rules.yaml course_aliases: C_THR92 under its new name (confirmed via Credly).
+    exam = "Course 3: SAP Certified – SAP SuccessFactors People Analytics: Reporting (Exam)"
+    aliases = rules().course_aliases[exam]
+    academy = "Course 2: SAP SuccessFactors Platform: Reporting Academy (THR92)"
+    seen = "SAP Certified - SAP SuccessFactors Platform: Reporting"
+    assert course_verdict([exam, *aliases], [seen], TH, [academy])[0] is Verdict.YES
+
+
+def test_my_certifications_page_counts_as_completed():
+    # Real case (2026-10-20): a My Certifications page lists the certification with no
+    # separate "completed" label; the guide accepts it as proof.
+    page = extraction(
+        document_kind="my_certifications",
+        courses=[{"title": "SAP Certified - SAP SuccessFactors Plat...", "status": "not_shown"}],
+        completion_evidence=[],
+    )
+    assert completion_verdict(page, "SAP Certified - SAP SuccessFactors Plat...")[0] is Verdict.YES
+
+
+def test_in_progress_on_a_certifications_page_is_still_not_completed():
+    page = extraction(
+        document_kind="my_certifications",
+        courses=[{"title": "X", "status": "in_progress"}],
+        completion_evidence=[],
+    )
+    assert completion_verdict(page, "X")[0] is Verdict.NO

@@ -101,4 +101,9 @@ thresholds:
   course_no: 50
 
 # SAP course renames: assignment title -> other titles SAP may show for the same course.
-course_aliases: {}
+# Add one only when it's confirmed (e.g. the Credly badge names the same exam code).
+course_aliases:
+  # Confirmed 2026-10-20: the Credly badge "SAP Certified - SAP SuccessFactors Platform:
+  # Reporting" is exam C_THR92, the People Analytics: Reporting exam.
+  "Course 3: SAP Certified – SAP SuccessFactors People Analytics: Reporting (Exam)":
+    - "SAP Certified - SAP SuccessFactors Platform: Reporting"
