@@ -52,8 +52,12 @@ def checks_line(a: Assessment) -> str:
 
 def decide(assessments: list[Assessment], assignment_title: str, rules: Rules) -> Decision:
     if not assessments:
-        return _fail(
-            ["no_attachment"], assignment_title, rules, "No attachment", ("No attachment",)
+        # Nothing to check, so nothing to grade (owner, 2026-10-20; this replaces the
+        # marking guide's "grade 0 + comment"). A later turn-in with a file is checked.
+        return Decision(
+            outcome=Outcome.NOT_GRADED,
+            checks="No attachment",
+            notes=("No attachment: not graded",),
         )
 
     decisions = [_decide_one(a, assignment_title, rules) for a in assessments]

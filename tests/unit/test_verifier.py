@@ -91,6 +91,6 @@ def test_budget(tmp_path):
         verifier.verify((FILE,), learner(), TITLE)
 
 
-def test_no_attachments_fails(tmp_path):
+def test_no_attachments_is_not_graded(tmp_path):
     verifier, _ = _verifier(tmp_path)
-    assert verifier.verify((), learner(), TITLE).reason_code == "no_attachment"
+    assert verifier.verify((), learner(), TITLE).outcome is Outcome.NOT_GRADED

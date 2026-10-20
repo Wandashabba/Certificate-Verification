@@ -420,7 +420,7 @@ def _scan_submission(
         return
 
     values = rules.sheet_values
-    if auto and decision.outcome is not Outcome.NEEDS_REVIEW:
+    if auto and decision.outcome in (Outcome.PASS, Outcome.FAIL):
         report.to_grade.append(_grade_job(sub, cw, learner.full_name, decision.outcome, rules))
     report.rows.append(
         LogRow(
@@ -501,7 +501,7 @@ def build_notes(
         parts.append("Resubmission")
     if auto and decision.outcome is Outcome.NEEDS_REVIEW:
         parts.append("Set the Outcome and Cert Ver grades and returns it on the next run")
-    elif auto:
+    elif auto and decision.outcome in (Outcome.PASS, Outcome.FAIL):
         parts.append("Graded and returned in Classroom by Cert Ver")
     return "".join(f"{p}. " for p in parts).strip()
 
@@ -514,7 +514,7 @@ def draft_note(
     if kind not in (CheckKind.DRAFT_100, CheckKind.DRAFT_0) or draft_grade is None:
         return None
     draft = int(draft_grade)
-    if outcome is Outcome.NEEDS_REVIEW:
+    if outcome in (Outcome.NEEDS_REVIEW, Outcome.NOT_GRADED):
         return f"Draft grade is {draft}"
     expected = rules.grades.pass_ if outcome is Outcome.PASS else rules.grades.fail
     if draft == expected:

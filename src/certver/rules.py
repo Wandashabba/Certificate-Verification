@@ -6,7 +6,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-OutcomeCode = Literal["pass", "fail", "needs_review"]
+OutcomeCode = Literal["pass", "fail", "needs_review", "not_graded"]
 
 
 class _Strict(BaseModel):

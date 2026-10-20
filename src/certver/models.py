@@ -204,6 +204,7 @@ class Outcome(StrEnum):
     PASS = "pass"
     FAIL = "fail"
     NEEDS_REVIEW = "needs_review"
+    NOT_GRADED = "not_graded"  # nothing to check (no attachment): logged, never graded
 
 
 class Assessment(_Frozen):

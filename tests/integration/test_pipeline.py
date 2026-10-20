@@ -346,3 +346,10 @@ def test_rows_from_before_the_link_stamp_still_count_by_their_notes():
     verifier = FakeVerifier()
     assert _scan(_classroom(), sheet, verifier).already_logged == 1
     assert verifier.calls == 0
+
+
+def test_no_attachment_is_logged_but_never_graded_or_counted():
+    sheet = _sheet()
+    _scan(_classroom([submission(attachments=())]), sheet, FakeVerifier(Outcome.NOT_GRADED))
+    row = sheet.data[LOG][3]
+    assert row[4:6] == ["", ""]  # blank Outcome and Reason: not counted as a Fail

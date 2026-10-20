@@ -144,3 +144,24 @@ def test_returned_work_is_left_alone():
     graded_before = dict(classroom.graded)
     report = _scan(classroom, sheet)
     assert classroom.graded == graded_before and report.to_grade == []
+
+
+def test_no_attachment_is_never_graded_in_classroom():
+    classroom = FakeClassroom(
+        courses=[course("c1", "SAP Support Generalist", section="LB3-Supp-Gen")],
+        course_work={"c1": [course_work(associatedWithDeveloper=True)]},
+        students={"c1": {"u1": learner("Kenny", "Mohale", "u1")}},
+        submissions={("c1", "w1"): [submission(id="k1", user_id="u1", attachments=())]},
+    )
+
+    class NoFile:
+        calls = 0
+
+        def verify(self, attachments, lrn, title, other_titles=()):
+            from certver.verify.decide import decide
+            from tests.factories import rules
+
+            return decide([], title, rules())
+
+    report = scan(classroom, _sheet(), NoFile(), _rules(), today=TODAY, dry_run=False)
+    assert classroom.graded == {} and report.to_grade == []

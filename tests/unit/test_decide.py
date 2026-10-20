@@ -6,11 +6,11 @@ RULES = rules()
 TITLE = "SAP Analytics Cloud Basics"
 
 
-def test_no_attachments_fails_with_comment():
+def test_no_attachment_is_not_graded():
+    # Owner, 2026-10-20: nothing to check means nothing to grade (not a Fail).
     d = decide([], TITLE, RULES)
-    assert d.outcome is Outcome.FAIL
-    assert d.reason_code == "no_attachment"
-    assert d.comment.startswith("No screenshot was attached")
+    assert d.outcome is Outcome.NOT_GRADED
+    assert d.reason_code is None and d.comment is None
 
 
 def test_all_yes_passes():
@@ -125,7 +125,7 @@ def test_unclear_check_is_marked_with_a_question_mark():
 
 
 def test_no_attachment_says_nothing_was_checked():
-    assert decide([], TITLE, RULES).notes == ("No attachment",)
+    assert decide([], TITLE, RULES).notes == ("No attachment: not graded",)
 
 
 def test_initials_only_is_a_fail_not_a_guess():

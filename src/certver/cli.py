@@ -45,6 +45,7 @@ OUTCOME_STYLE = {
     Outcome.PASS: "[green]Pass[/]",
     Outcome.FAIL: "[red]Fail[/]",
     Outcome.NEEDS_REVIEW: "[yellow]Needs review[/]",
+    Outcome.NOT_GRADED: "[dim]Not graded[/]",
 }
 
 

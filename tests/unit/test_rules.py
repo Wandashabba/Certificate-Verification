@@ -14,7 +14,7 @@ def test_shipped_rules_file_loads():
     assert rules.grades.pass_ == 100
     assert rules.grades.fail == 0
     assert rules.tracker.first_data_row == 4
-    assert set(rules.sheet_values.outcomes) == {"pass", "fail", "needs_review"}
+    assert set(rules.sheet_values.outcomes) == {"pass", "fail", "needs_review", "not_graded"}
 
 
 def test_every_reason_code_has_a_comment_except_none():

@@ -55,6 +55,9 @@ sheet_values:
     pass: "Pass (100)"
     fail: "Fail (0)"
     needs_review: ""
+    # No attachment: nothing to check, so it isn't graded (owner, 2026-10-20). The row is
+    # a record only: Outcome blank, not counted as marked, left off the return list.
+    not_graded: ""
   reasons:
     no_attachment: "No attachment"
     name_not_visible: "Name missing"
