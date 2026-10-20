@@ -281,15 +281,26 @@ def test_confirmed_rename_in_rules_passes():
     assert course_verdict([exam, *aliases], [seen], TH, [academy])[0] is Verdict.YES
 
 
-def test_my_certifications_page_counts_as_completed():
-    # Real case (2026-10-20): a My Certifications page lists the certification with no
-    # separate "completed" label; the guide accepts it as proof.
+def test_a_course_merely_listed_on_my_certifications_is_not_proof():
+    # Real case (2026-10-20): Aminah's My Certifications page listed the exam without a
+    # passed status, and she had failed it. Listed is not completed.
     page = extraction(
         document_kind="my_certifications",
         courses=[{"title": "SAP Certified - SAP SuccessFactors Plat...", "status": "not_shown"}],
         completion_evidence=[],
     )
-    assert completion_verdict(page, "SAP Certified - SAP SuccessFactors Plat...")[0] is Verdict.YES
+    verdict = completion_verdict(page, "SAP Certified - SAP SuccessFactors Plat...")[0]
+    assert verdict is Verdict.NO_EVIDENCE
+
+
+def test_an_earn_this_badge_page_is_not_proof():
+    page = extraction(
+        document_kind="badge",
+        person_name_text=None,
+        courses=[{"title": "SAP Certified - X", "status": "not_shown"}],
+        completion_evidence=[],
+    )
+    assert completion_verdict(page, "SAP Certified - X")[0] is Verdict.NO_EVIDENCE
 
 
 def test_in_progress_on_a_certifications_page_is_still_not_completed():

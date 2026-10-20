@@ -209,11 +209,14 @@ def course_verdict(
     return Verdict.UNCLEAR, f"Check the course: shows “{best_seen}”", best_seen
 
 
-EARNED_PROOF = {"my_certifications", "certificate_pdf", "badge"}
-
-
 def completion_verdict(extraction: Extraction, course_title: str | None) -> tuple[Verdict, str]:
-    """Completion of the matched course; page-level signals only when that course has none."""
+    """Completion of the matched course; page-level signals only when that course has none.
+
+    A course listed on a page is not proof by itself: "My Certifications" can list exams
+    that were booked or failed, and a Credly badge page can be an "Earn this badge" page
+    (owner, 2026-10-20). Completion must actually be shown: a completed status, a badge
+    or a certificate.
+    """
     entry = next(
         (c for c in extraction.courses if course_title and c.title.strip() == course_title),
         None,
@@ -222,10 +225,6 @@ def completion_verdict(extraction: Extraction, course_title: str | None) -> tupl
         return Verdict.YES, "Completion shown"
     if entry and entry.status == "in_progress":
         return Verdict.NO, "Course not finished yet"
-    if entry and extraction.document_kind in EARNED_PROOF:
-        # The marking guide accepts a "My Certifications" screenshot or an SAP certificate
-        # or badge: a certification only appears there once it's earned.
-        return Verdict.YES, "Completion shown"
 
     evidence = extraction.completion_evidence
     statuses = {c.status for c in extraction.courses}
