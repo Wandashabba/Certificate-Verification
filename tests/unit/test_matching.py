@@ -250,3 +250,23 @@ def test_page_with_two_shortened_employee_central_courses_is_unclear_not_wrong()
         HCM + ["Course 3: SAP SuccessFactors Employee Central Core Academy (THR81)"],
     )
     assert matched == page[1] and verdict is Verdict.UNCLEAR
+
+
+def test_certificate_is_never_matched_to_a_learning_course_instead_of_the_exam():
+    # Real case (2026-10-20): the exam assignment and its certificate have different
+    # wording (SAP renamed it); the closer "Academy" title is a course, not an exam.
+    exam = "Course 3: SAP Certified – SAP SuccessFactors People Analytics: Reporting (Exam)"
+    academy = "Course 2: SAP SuccessFactors Platform: Reporting Academy (THR92)"
+    seen = "SAP Certified - SAP SuccessFactors Platform: Reporting"
+    verdict, detail, _ = course_verdict([exam], [seen], TH, [academy])
+    assert verdict is Verdict.UNCLEAR
+    assert detail == f"Check the course: shows “{seen}”"
+
+
+def test_a_different_certification_is_still_a_different_course():
+    exam = "Course 3: SAP Certified – SAP SuccessFactors People Analytics: Reporting (Exam)"
+    other_exam = (
+        "Course 7: SAP Certified – SAP SuccessFactors Employee Central Core and Position Management"
+    )
+    seen = "SAP Certified - SAP SuccessFactors Employee Central Core and Position Management"
+    assert course_verdict([exam], [seen], TH, [other_exam])[0] is Verdict.NO

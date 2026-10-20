@@ -115,7 +115,26 @@ def title_score(expected: str, seen: str, th: Thresholds, require_share: bool = 
         if visible < MIN_CUT_OFF_CHARS or too_little:
             score = min(score, (th.course_yes + th.course_no) / 2)
         return score
-    return fuzz.token_set_ratio(core, _core(seen))
+    score = fuzz.token_set_ratio(core, _core(seen))
+    if _swapped_words(core, _core(seen)):
+        # Each title has words the other lacks ("People Analytics: Reporting" vs
+        # "Platform: Reporting"): possibly a rename, possibly another course. Never an
+        # automatic match; a confirmed rename goes in rules.yaml course_aliases.
+        score = min(score, (th.course_yes + th.course_no) / 2)
+    return score
+
+
+GENERIC_WORDS = {"sap", "certified", "academy", "exam", "course", "for", "in", "the", "and", "of"}
+
+
+def _swapped_words(a: str, b: str) -> bool:
+    """True when both titles have distinctive words the other doesn't."""
+    words_a, words_b = set(a.split()) - GENERIC_WORDS, set(b.split()) - GENERIC_WORDS
+    return bool(words_a - words_b) and bool(words_b - words_a)
+
+
+def _is_certification(title: str) -> bool:
+    return "sap certified" in normalize(title)
 
 
 def closeness(expected: str, seen: str) -> float:
@@ -158,6 +177,11 @@ def course_verdict(
     )
     same_course = {_core(e) for e in expected}
     rivals = [o for o in other_titles if _core(o) not in same_course]
+    if _is_certification(best_seen) and any(_is_certification(e) for e in expected):
+        # An SAP certificate can only be for a certification assignment, so a learning
+        # course ("...Reporting Academy") is never the real match for it (owner's run,
+        # 2026-10-20: a renamed exam certificate was wrongly failed as another course).
+        rivals = [o for o in rivals if _is_certification(o)]
     rival_fit, rival_close = max(
         (
             (title_score(o, best_seen, th, require_share=False), closeness(o, best_seen))
