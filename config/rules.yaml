@@ -110,3 +110,9 @@ course_aliases:
   # Reporting" is exam C_THR92, the People Analytics: Reporting exam.
   "Course 3: SAP Certified – SAP SuccessFactors People Analytics: Reporting (Exam)":
     - "SAP Certified - SAP SuccessFactors Platform: Reporting"
+  # Confirmed by the owner 2026-10-22: SAP renamed S/4HANA Cloud to Cloud ERP (MCC100).
+  # The Prep-central classroom's title ends with a space, so both spellings are listed.
+  "Course 2: Managing Clean Core for SAP S/4HANA Cloud":
+    - "Managing Clean Core for SAP Cloud ERP"
+  "Course 2: Managing Clean Core for SAP S/4HANA Cloud ":
+    - "Managing Clean Core for SAP Cloud ERP"
