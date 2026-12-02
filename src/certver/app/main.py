@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+import tempfile
 from datetime import date, timedelta
+from pathlib import Path
 
 import altair as alt
 import pandas as pd
@@ -14,6 +17,22 @@ from certver.app import access, data, theme, upload
 from certver.app import components as ui
 from certver.settings import Settings
 from certver.store import OUTCOME_KINDS, Store, open_store
+
+
+def _secrets_to_env() -> None:
+    """On Streamlit Community Cloud settings come as secrets, not a .env file. Top-level
+    values are already environment variables; the Google token (GOOGLE_TOKEN_JSON) is
+    written to a private temp file, since the Google library reads a file."""
+    token = os.environ.get("GOOGLE_TOKEN_JSON")
+    if token and not os.environ.get("GOOGLE_TOKEN_FILE"):
+        folder = Path(tempfile.mkdtemp(prefix="certver-"))
+        path = folder / "token.json"
+        path.write_text(token, encoding="utf-8")
+        path.chmod(0o600)
+        os.environ["GOOGLE_TOKEN_FILE"] = str(path)
+
+
+_secrets_to_env()
 
 st.set_page_config(page_title="XA Tracker · Umuzi", page_icon=str(theme.MARK_DARK), layout="wide")
 st.markdown(theme.CSS, unsafe_allow_html=True)
@@ -61,10 +80,14 @@ def current_user() -> access.User:
         if st.button("Sign in with Google"):
             st.login()
         st.stop()
+    try:
+        rules = st.secrets.get("access") or access.read_access()
+    except Exception:
+        rules = access.read_access()
     user = access.resolve(
         st.user.get("email", ""),
         st.user.get("name", ""),
-        access.read_access(),
+        rules,
         settings().google_workspace_domain,
     )
     if user is None:

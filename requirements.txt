@@ -1,0 +1,2 @@
+# Streamlit Community Cloud installs from this file: the project with its web-app extras.
+.[app]
