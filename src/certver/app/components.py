@@ -53,7 +53,7 @@ def ring(p, size: int = 96) -> str:
     v = 0 if missing(p) else max(0.0, min(1.0, p))
     return (
         f'<svg viewBox="0 0 92 92" width="{size}" height="{size}">'
-        f'<circle cx="46" cy="46" r="{r}" fill="none" stroke="{theme.PAGE}" stroke-width="10"/>'
+        f'<circle cx="46" cy="46" r="{r}" fill="none" stroke="{theme.SURFACE}" stroke-width="10"/>'
         f'<circle cx="46" cy="46" r="{r}" fill="none" stroke="{band(p)}" stroke-width="10" '
         f'stroke-linecap="round" stroke-dasharray="{c * v:.1f} {c:.1f}" '
         f'transform="rotate(-90 46 46)"/>'
@@ -289,3 +289,61 @@ def note(body: str, title: str = "") -> str:
 
 def why(line: str) -> str:
     return f'<div class="uz-why">{escape(line)}</div>'
+
+
+def wave(values: list[float], width: int = 900, height: int = 330) -> str:
+    """A waveform with one peak per learner: taller means more due work turned in.
+    Peaks alternate up and down around the middle, like a sound wave."""
+    vals = [0.0 if missing(v) else max(0.0, min(1.0, float(v))) for v in values] or [0.0]
+    mid = height / 2
+    step = width / (len(vals) + 1)
+    pts = [(0.0, mid)]
+    for i, v in enumerate(vals, start=1):
+        amp = (0.12 + 0.82 * v) * (height * 0.42)
+        pts.append((i * step, mid - amp if i % 2 else mid + amp))
+    pts.append((float(width), mid))
+    d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}"
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:], strict=False):
+        cx = (x0 + x1) / 2
+        d += f" C{cx:.1f},{y0:.1f} {cx:.1f},{y1:.1f} {x1:.1f},{y1:.1f}"
+    return (
+        f'<svg class="wave" viewBox="0 0 {width} {height}" preserveAspectRatio="none" '
+        f'aria-hidden="true"><path d="{d}" fill="none" stroke="#fff" stroke-width="1.4" '
+        'vector-effect="non-scaling-stroke"/>'
+        f'<line x1="0" y1="{mid}" x2="{width}" y2="{mid}" stroke="#fff" stroke-opacity=".35" '
+        'stroke-width="1" vector-effect="non-scaling-stroke"/></svg>'
+    )
+
+
+def tag(text_: str, kind: str = "") -> str:
+    return f'<span class="uz-tag {kind}">{escape(text_)}</span>'
+
+
+def feature_card(
+    name: str,
+    blocks: pd.DataFrame,
+    learners: pd.DataFrame,
+    retention: dict,
+    risk: dict,
+) -> str:
+    """A cohort as a big black card: tags, name, completion in words, a View button, and a
+    waveform of its active learners. The caption below names what the numbers are."""
+    due = blocks["Due"].sum()
+    p = blocks["Turned In"].sum() / due if due else None
+    latest = blocks.sort_values("Block").iloc[-1]["Block"] if len(blocks) else ""
+    tags = [tag(short_block(latest))]
+    at_risk = int(risk.get("At risk", 0))
+    if at_risk:
+        tags.append(tag(f"{at_risk} at risk", "accent"))
+    # One peak per learner with work due; learners with nothing due yet aren't drawn.
+    values = learners.sort_values("Learner Key")["Completion %"].dropna().tolist()
+    line = f"{pct(p)} of due work turned in" if p is not None else "Nothing due yet"
+    href = link("cohorts", cohort=name)
+    return (
+        f'<div class="uz-reveal"><a class="uz-feature" href="{href}" target="_self">'
+        f"{wave(values)}<div class=body>{''.join(tags)}<h2>{text(name)}</h2>"
+        f'<div class="line">{escape(line)}</div><span class="uz-view">View</span></div></a>'
+        f'<div class="uz-cap"><span>{num(retention.get("Active"))} active · '
+        f"{num(blocks['Missing'].sum())} missing · each peak is a learner with work due"
+        f"</span><span>{text(name)}</span></div></div>"
+    )

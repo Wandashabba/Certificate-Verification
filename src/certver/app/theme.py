@@ -1,5 +1,6 @@
-"""Umuzi look (from umuzi.org): Poppins, #F1F1F1 page, near-black ink, white cards, pill
-buttons, orange used as the one accent. Layout: floating pill menu, tiles, rings, cards."""
+"""Look: Umuzi's Poppins and logo, with an editorial black-and-white feel (white page, black
+feature cards, angled tags, an octagon "View" button, small uppercase captions), soft
+easing, reveal-on-scroll and smooth scrolling. Orange stays the one accent."""
 
 from __future__ import annotations
 
@@ -12,12 +13,14 @@ ASSETS = Path(__file__).parent / "assets"
 MARK_DARK = ASSETS / "umuzi_mark_dark.svg"  # for light backgrounds
 MARK_LIGHT = ASSETS / "umuzi_mark_light.svg"  # for dark backgrounds
 
-PAGE = "#F1F1F1"
+PAGE = "#FFFFFF"
+SURFACE = "#F5F5F5"  # chips, stat boxes, tracks: one step off the white page
 CARD = "#FFFFFF"
-INK = "#0F0F0F"
-SOFT_INK = "#434343"
-MUTED = "#8F91A1"
-LINE = "#D8D9DF"
+INK = "#000000"
+SOFT_INK = "#333333"
+MUTED = "#8A8A8A"
+LINE = "#E6E6E6"
+EASE = "cubic-bezier(.22, .8, .2, 1)"
 ACCENT = "#FFA127"
 AT_RISK = "#D94040"
 WATCH = ACCENT
@@ -33,25 +36,26 @@ html, body, .stApp, .stMarkdown, p, h1, h2, h3, h4, label, button, input, textar
 .stApp {{ background: {PAGE}; color: {INK}; }}
 .block-container {{ padding-top: 8.5rem; padding-bottom: 5rem; max-width: 1280px; }}
 
-/* Header: logo left, menu as a floating white pill in the middle */
-[data-testid="stHeader"] {{ height: 104px; background: {PAGE}; }}
-[data-testid="stToolbar"] {{ height: 104px; padding: 0 32px; align-items: center; }}
-[data-testid="stHeaderLogoContainer"] {{ height: 104px; align-items: center; }}
-[data-testid="stHeaderLogo"] {{ height: 44px !important; }}
+/* Header: see-through white bar, logo left, plain links with an underline on the page */
+[data-testid="stHeader"] {{ height: 96px; background: rgba(255, 255, 255, .82);
+  backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid rgba(0, 0, 0, .06); }}
+[data-testid="stToolbar"] {{ height: 96px; padding: 0 40px; align-items: center; }}
+[data-testid="stHeaderLogoContainer"] {{ height: 96px; align-items: center; }}
+[data-testid="stHeaderLogo"] {{ height: 42px !important; }}
 [data-testid="stTopNav"] {{
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: auto;
-  width: 780px !important; max-width: calc(100% - 200px); justify-content: center;
-  background: {CARD}; border-radius: 999px; padding: 7px; gap: 2px;
-  box-shadow: 0 8px 28px rgba(15, 15, 15, .08);
+  position: absolute; right: 40px; top: 50%; transform: translateY(-50%); height: auto;
+  width: 760px !important; max-width: calc(100% - 200px); justify-content: flex-end; gap: 6px;
 }}
 [data-testid="stTopNavLinkContainer"] {{ height: auto; }}
-[data-testid="stTopNavLink"] {{
-  height: auto !important; padding: 13px 26px !important; border-radius: 999px;
-}}
+[data-testid="stTopNavLink"] {{ height: auto !important; padding: 10px 16px !important;
+  background: transparent !important; border-radius: 0; position: relative; }}
 [data-testid="stTopNavLink"] span, [data-testid="stTopNavLink"] p {{
-  font-size: 1.05rem !important; font-weight: 500 !important; color: {SOFT_INK} !important;
-}}
-[data-testid="stTopNavLink"]:hover {{ background: {PAGE} !important; }}
+  font-size: 1.05rem !important; font-weight: 500 !important; color: {INK} !important; }}
+[data-testid="stTopNavLink"]::after {{ content: ""; position: absolute; left: 16px; right: 16px;
+  bottom: 4px; height: 1.5px; background: {INK}; transform: scaleX(0);
+  transform-origin: right; transition: transform .45s {EASE}; }}
+[data-testid="stTopNavLink"]:hover::after {{ transform: scaleX(1); transform-origin: left; }}
 
 /* Type */
 h1.uz-title {{ font-size: 2.8rem !important; font-weight: 700 !important;
@@ -87,7 +91,7 @@ div[data-baseweb="select"] > div, div[data-baseweb="input"] > div {{
   box-shadow: 0 4px 16px rgba(15, 15, 15, .12); }}
 [data-testid="stElementToolbar"] button {{ background: transparent !important;
   border: 0 !important; border-radius: 999px !important; color: {INK} !important; }}
-[data-testid="stElementToolbar"] button:hover {{ background: {PAGE} !important; }}
+[data-testid="stElementToolbar"] button:hover {{ background: {SURFACE} !important; }}
 [data-testid="stElementToolbar"] svg, [data-testid="stElementToolbar"] span {{
   color: {INK} !important; fill: currentColor; }}
 [data-testid="stDataFrame"] {{ background: {CARD}; border-radius: 24px; padding: 8px; }}
@@ -99,11 +103,13 @@ div[data-baseweb="select"] > div, div[data-baseweb="input"] > div {{
 
 /* Tiles */
 .uz-bento {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }}
-.uz-tile {{ background: {CARD}; border-radius: 28px; padding: 26px; position: relative;
-  overflow: hidden; min-height: 150px; }}
+.uz-tile {{ background: {CARD}; border-radius: 22px; padding: 26px; position: relative;
+  overflow: hidden; min-height: 150px; border: 1px solid {LINE};
+  transition: transform .5s {EASE}, box-shadow .5s {EASE}, border-color .5s {EASE}; }}
+a.uz-tile:hover {{ box-shadow: 0 18px 40px rgba(0, 0, 0, .08); border-color: {INK}; }}
 .uz-tile.s2 {{ grid-column: span 2; }}
-.uz-tile.dark {{ background: {INK}; color: #fff; }}
-.uz-tile.accent {{ background: {ACCENT}; }}
+.uz-tile.dark {{ background: {INK}; color: #fff; border-color: {INK}; }}
+.uz-tile.accent {{ background: {ACCENT}; border-color: {ACCENT}; }}
 .uz-tile .lab {{ font-size: .9rem; font-weight: 500; opacity: .7; }}
 .uz-tile .num {{ font-size: 3.2rem; font-weight: 700; letter-spacing: -.03em; line-height: 1;
   margin-top: 12px; }}
@@ -121,11 +127,11 @@ div[data-baseweb="select"] > div, div[data-baseweb="input"] > div {{
 
 /* Status and chips */
 .uz-status {{ display: inline-flex; align-items: center; gap: 7px; font-size: .82rem;
-  font-weight: 600; padding: 5px 12px; border-radius: 99px; background: {PAGE}; }}
+  font-weight: 600; padding: 5px 12px; border-radius: 99px; background: {SURFACE}; }}
 .uz-status i {{ width: 8px; height: 8px; border-radius: 50%; background: {MUTED}; }}
 .uz-status.r i {{ background: {AT_RISK}; }} .uz-status.r {{ color: {AT_RISK}; }}
 .uz-status.w i {{ background: {ACCENT}; }} .uz-status.g i {{ background: {ON_TRACK}; }}
-.uz-chip {{ display: inline-block; background: {PAGE}; border-radius: 99px; padding: 6px 13px;
+.uz-chip {{ display: inline-block; background: {SURFACE}; border-radius: 99px; padding: 6px 13px;
   font-size: .8rem; }}
 .uz-chip.bad {{ background: {INK}; color: #fff; font-weight: 600; }}
 .chips {{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }}
@@ -137,7 +143,7 @@ div[data-baseweb="select"] > div, div[data-baseweb="input"] > div {{
 .uz-person .top {{ display: flex; gap: 14px; align-items: center; }}
 .uz-person h4 {{ margin: 0; font-size: 1.02rem; font-weight: 600; padding: 0; }}
 .uz-av, .uz-bigav {{ width: 52px; height: 52px; border-radius: 16px; display: grid;
-  place-items: center; font-weight: 700; flex: none; background: {PAGE}; color: {INK}; }}
+  place-items: center; font-weight: 700; flex: none; background: {SURFACE}; color: {INK}; }}
 .uz-av.r, .uz-bigav.r {{ background: {INK}; color: #fff; }}
 .uz-av.w, .uz-bigav.w {{ background: {ACCENT}; color: {INK}; }}
 .uz-bigav {{ width: 110px; height: 110px; border-radius: 32px; font-size: 2.4rem; }}
@@ -147,10 +153,10 @@ div[data-baseweb="select"] > div, div[data-baseweb="input"] > div {{
 .uz-profile h2 {{ margin: 18px 0 2px; font-size: 1.7rem; font-weight: 700; padding: 0; }}
 .uz-profile .chips {{ margin-top: 14px; }}
 .uz-stats {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }}
-.uz-stats div {{ background: {PAGE}; border-radius: 18px; padding: 14px 16px; }}
+.uz-stats div {{ background: {SURFACE}; border-radius: 18px; padding: 14px 16px; }}
 .uz-stats span {{ font-size: .78rem; color: {MUTED}; }}
 .uz-stats b {{ display: block; font-size: 1.5rem; font-weight: 700; }}
-.uz-warn {{ margin-top: 16px; border-left: 4px solid {ACCENT}; background: {PAGE};
+.uz-warn {{ margin-top: 16px; border-left: 4px solid {ACCENT}; background: {SURFACE};
   border-radius: 12px; padding: 12px 14px; font-size: .85rem; color: {SOFT_INK}; }}
 .uz-timeline {{ background: {CARD}; border-radius: 28px; padding: 6px 30px 18px; }}
 .uz-timeline h3 {{ padding-top: 1.3rem !important; }}
@@ -158,7 +164,7 @@ div[data-baseweb="select"] > div, div[data-baseweb="input"] > div {{
   padding: 14px 0; border-bottom: 1px dashed {LINE}; font-size: .92rem; }}
 .uz-step:last-child {{ border: 0; }}
 .uz-step i {{ width: 12px; height: 12px; border-radius: 50%; background: {LINE};
-  box-shadow: 0 0 0 5px {PAGE}; }}
+  box-shadow: 0 0 0 5px {SURFACE}; }}
 .uz-step i.bad {{ background: {AT_RISK}; }} .uz-step i.ok {{ background: {ON_TRACK}; }}
 .uz-step small {{ color: {MUTED}; }}
 .uz-step .right {{ display: flex; gap: 12px; align-items: center; }}
@@ -257,6 +263,66 @@ a.uz-tile:hover, a.uz-cohort:hover {{ transform: translateY(-2px); }}
     stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }}
   .uz-mnav a.on {{ background: {INK}; color: {CARD} !important; }}
 }}
+
+/* Soft borders instead of grey fills on a white page */
+.uz-card, .uz-person, .uz-profile, .uz-timeline, .uz-cohort, .uz-check, .uz-match,
+[data-testid="stDataFrame"] {{ border: 1px solid {LINE}; }}
+.uz-person, .uz-cohort, .uz-check, .uz-match {{ transition: transform .5s {EASE},
+  box-shadow .5s {EASE}, border-color .5s {EASE}; }}
+.uz-person:hover, .uz-check:hover {{ border-color: {INK};
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .07); }}
+
+/* Angled tags, like a ticket */
+.uz-tag {{ display: inline-block; background: {INK}; color: #fff; font-size: .7rem;
+  font-weight: 500; letter-spacing: .06em; text-transform: uppercase; padding: 4px 16px;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
+  margin-right: 6px; }}
+.uz-tag.light {{ background: #fff; color: {INK}; }}
+.uz-tag.accent {{ background: {ACCENT}; color: {INK}; }}
+
+/* Octagon "View" button: an outline that fills on hover */
+.uz-view {{ position: relative; display: inline-grid; place-items: center; min-width: 110px;
+  height: 52px; padding: 0 26px; color: #fff !important; text-decoration: none !important;
+  font-size: 1.05rem; font-weight: 300; letter-spacing: .02em; isolation: isolate;
+  transition: color .45s {EASE}; }}
+.uz-view::before, .uz-view::after {{ content: ""; position: absolute; inset: 0; z-index: -1;
+  clip-path: polygon(14% 0, 86% 0, 100% 30%, 100% 70%, 86% 100%, 14% 100%, 0 70%, 0 30%); }}
+.uz-view::before {{ background: #fff; }}
+.uz-view::after {{ inset: 1.2px; background: {INK}; transition: opacity .45s {EASE}; }}
+.uz-view:hover {{ color: {INK} !important; }} .uz-view:hover::after {{ opacity: 0; }}
+
+/* Feature cards: one per cohort, black, with a waveform of every learner */
+.uz-feature {{ position: relative; display: block; overflow: hidden; border-radius: 22px;
+  background: radial-gradient(120% 140% at 85% 30%, #2a2a2a 0%, #0b0b0b 55%, #000 100%);
+  color: #fff; min-height: 330px; padding: 48px 52px; text-decoration: none !important; }}
+.uz-feature .wave {{ position: absolute; inset: 0 0 0 34%; opacity: .55;
+  transition: transform 1.2s {EASE}, opacity .8s {EASE}; transform-origin: center; }}
+.uz-feature:hover .wave {{ transform: scaleY(1.12); opacity: .85; }}
+.uz-feature .body {{ position: relative; max-width: 560px; }}
+.uz-feature h2 {{ color: #fff !important; font-size: 3rem !important; font-weight: 700 !important;
+  letter-spacing: -.03em; line-height: 1.02; margin: 18px 0 0 !important; padding: 0 !important; }}
+.uz-feature .line {{ font-size: 2.3rem; font-weight: 200; line-height: 1.15; color: #fff;
+  margin: 2px 0 26px; letter-spacing: -.01em; }}
+.uz-cap {{ display: flex; justify-content: space-between; gap: 16px; font-size: .78rem;
+  letter-spacing: .04em; text-transform: uppercase; color: {INK}; margin: 12px 4px 40px; }}
+
+/* Reveal on scroll (browsers that support scroll-driven animation), gentle fade elsewhere */
+@keyframes uz-up {{ from {{ opacity: 0; transform: translateY(42px); }}
+  to {{ opacity: 1; transform: none; }} }}
+.uz-reveal {{ animation: uz-up .9s {EASE} both; }}
+@supports (animation-timeline: view()) {{
+  .uz-reveal {{ animation: uz-up linear both; animation-timeline: view();
+    animation-range: entry 0% cover 28%; }}
+}}
+@media (prefers-reduced-motion: reduce) {{
+  .uz-reveal, .uz-feature .wave {{ animation: none !important; transition: none !important; }}
+}}
+@media (max-width: 640px) {{
+  .uz-feature {{ padding: 30px 24px; min-height: 280px; border-radius: 18px; }}
+  .uz-feature h2 {{ font-size: 2rem !important; }}
+  .uz-feature .line {{ font-size: 1.5rem; }}
+  .uz-feature .wave {{ inset: 40% 0 0 0; opacity: .4; }}
+}}
 </style>
 """
 
@@ -270,9 +336,8 @@ def active_nav(url_path: str) -> str:
     """Streamlit marks the current page only with a generated class, so style it by link."""
     target = f'a[href$="/{url_path}"]' if url_path else 'a[href$="/"]'
     return (
-        f"<style>[data-testid='stTopNavLink']:is({target}) {{ background: {INK} !important; }}"
-        f"[data-testid='stTopNavLink']:is({target}) span,"
-        f"[data-testid='stTopNavLink']:is({target}) p {{ color: #fff !important; }}</style>"
+        f"<style>[data-testid='stTopNavLink']:is({target})::after {{ transform: scaleX(1); }}"
+        "</style>"
     )
 
 
@@ -310,3 +375,30 @@ def mobile_nav(active: str) -> str:
         for path, label, d in MOBILE_NAV
     )
     return f'<nav class="uz-mnav">{links}</nav>'
+
+
+# Smooth scrolling (Lenis) on Streamlit's scroll container. Skipped for people who ask for
+# less motion; touch devices keep their own scrolling.
+SMOOTH_SCROLL = """
+<script>
+(function () {
+  const w = window.parent && window.parent.document ? window.parent : window;
+  if (w.__uzSmooth || w.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  w.__uzSmooth = true;
+  const s = w.document.createElement("script");
+  s.src = "https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js";
+  s.onload = function () {
+    const start = function () {
+      const main = w.document.querySelector('[data-testid="stMain"]');
+      if (!main || !main.firstElementChild) return setTimeout(start, 300);
+      const lenis = new w.Lenis({ wrapper: main, content: main.firstElementChild,
+        lerp: 0.09, smoothWheel: true, wheelMultiplier: 0.9 });
+      const raf = function (t) { lenis.raf(t); w.requestAnimationFrame(raf); };
+      w.requestAnimationFrame(raf);
+    };
+    start();
+  };
+  w.document.head.appendChild(s);
+})();
+</script>
+"""
