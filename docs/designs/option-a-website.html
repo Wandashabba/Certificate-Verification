@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XA Tracker – Option A</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--page:#F1F1F1;--card:#fff;--ink:#0F0F0F;--soft:#434343;--muted:#8F91A1;--line:#E2E3E8;--accent:#FFA127;--red:#D94040;--green:#2E8B57}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font-family:Poppins,Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line)}
+.bar{max-width:1240px;margin:0 auto;height:88px;display:flex;align-items:center;gap:28px;padding:0 24px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:1.15rem;letter-spacing:.06em}
+.brand img{height:40px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{padding:12px 22px;border-radius:999px;color:var(--soft);text-decoration:none;font-weight:500;font-size:1.05rem}
+nav a:hover{background:var(--page)}nav a.on{background:var(--ink);color:#fff}
+.right{margin-left:auto;display:flex;gap:10px}
+.btn{border:1px solid var(--ink);background:#fff;color:var(--ink);border-radius:999px;padding:10px 20px;font:500 .95rem Poppins;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.btn.dark{background:var(--ink);color:#fff}
+main{max-width:1240px;margin:0 auto;padding:40px 24px 80px}
+.hero{background:var(--ink);color:#fff;border-radius:28px;padding:44px 48px;display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:end;margin-bottom:28px}
+.hero h1{font-size:3rem;line-height:1.05;margin:0 0 14px;font-weight:600;letter-spacing:-.02em}
+.hero p{color:#B6B7C3;margin:0;font-weight:300}
+.hero .big{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.hero .big div{border-top:1px solid #333;padding-top:14px}.hero .big b{display:block;font-size:2.6rem;font-weight:600}
+.hero .big span{color:#B6B7C3;font-size:.9rem}.hero .big .warn b{color:var(--accent)}
+h1.page{font-size:2.6rem;font-weight:600;letter-spacing:-.02em;margin:0}
+.sub{color:var(--muted);margin:6px 0 28px}
+h2{font-size:1.2rem;font-weight:600;margin:34px 0 14px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.kpi{background:#fff;border-radius:20px;padding:22px 24px}.kpi span{color:var(--muted);font-size:.85rem;font-weight:500}
+.kpi b{display:block;font-size:2.2rem;font-weight:600;margin-top:6px}.kpi i{font-style:normal;color:var(--muted);font-size:.8rem}
+.grid2{display:grid;grid-template-columns:3fr 2fr;gap:18px}
+.card{background:#fff;border-radius:20px;padding:24px}
+.row{display:grid;grid-template-columns:210px 1fr 48px;gap:14px;align-items:center;padding:7px 0;font-size:.88rem}
+.track{height:14px;background:var(--page);border-radius:99px;overflow:hidden}.fill{height:100%;border-radius:99px;background:var(--ink)}
+.fill.w{background:var(--accent)}.fill.r{background:var(--red)}
+.stack{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--page)}
+.legend{display:flex;gap:16px;font-size:.8rem;color:var(--soft);margin-bottom:12px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th{text-align:left;color:var(--muted);font-weight:500;font-size:.8rem;padding:12px 14px;border-bottom:1px solid var(--line)}
+td{padding:14px;border-bottom:1px solid var(--line)}tr:last-child td{border:0}tbody tr:hover{background:#FAFAFB}
+.pill{display:inline-block;padding:4px 12px;border-radius:99px;font-size:.78rem;font-weight:500;color:#fff}
+.pill.r{background:var(--red)}.pill.w{background:var(--accent)}.pill.g{background:var(--green)}.pill.n{background:var(--page);color:var(--soft)}
+.filters{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.chip{padding:9px 18px;border-radius:99px;background:#fff;border:1px solid var(--line);font-size:.9rem;cursor:pointer}.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.search{width:100%;padding:18px 24px;border-radius:999px;border:1px solid var(--line);font:400 1.05rem Poppins;background:#fff}
+.prof{display:flex;gap:22px;align-items:center;margin:28px 0}.av{width:84px;height:84px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:1.8rem;font-weight:600}
+.prof h1{margin:0;font-size:2.2rem;font-weight:600}
+.cohorts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.cc{background:#fff;border-radius:20px;padding:22px;cursor:pointer;border:2px solid transparent}.cc:hover,.cc.on{border-color:var(--ink)}
+.cc h3{margin:0 0 4px;font-size:1.05rem}.cc .n{font-size:2rem;font-weight:600;margin:12px 0 2px}
+.note{background:#fff;border-left:4px solid var(--accent);border-radius:14px;padding:14px 18px;color:var(--soft);margin-bottom:18px}
+.drop{border:2px dashed #C9CAD3;border-radius:24px;background:#fff;padding:48px;text-align:center;color:var(--soft)}
+.muted{color:var(--muted)}
+@media(max-width:900px){.kpis,.cohorts{grid-template-columns:1fr 1fr}.grid2,.hero{grid-template-columns:1fr}.row{grid-template-columns:120px 1fr 40px}.bar{height:auto;flex-wrap:wrap;padding:12px 16px}.right{display:none}}
+</style></head><body>
+<header><div class="bar">
+<div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNTUuOTUgMTcwLjM2Ij48ZGVmcz48c3R5bGU+LmNscy0xe2ZpbGw6IzI3MjQyMTt9PC9zdHlsZT48L2RlZnM+PGcgaWQ9IkxheWVyXzIiIGRhdGEtbmFtZT0iTGF5ZXIgMiI+PGcgaWQ9IkxheWVyXzEtMiIgZGF0YS1uYW1lPSJMYXllciAxIj48cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Ik0xMDguODksMzAuNzNWNzIuMjhMODguNTcsODRWMzAuNzNhMTAuNDEsMTAuNDEsMCwxLDAtMjAuODEsMFYzNi41TDQ4LDI1LjA3YTMwLjcyLDMwLjcyLDAsMCwxLDYwLjkyLDUuNjZaTTc3Ljc5LDE3MC4zNkEzMC43NiwzMC43NiwwLDAsMCwxMDgsMTQ1LjI5TDg4LjE5LDEzMy44NnY1Ljc4YTEwLjQxLDEwLjQxLDAsMCwxLTIwLjgxLDBWODYuMzRMNDcuMDYsOTguMDh2NDEuNTZBMzAuNzYsMzAuNzYsMCwwLDAsNzcuNzksMTcwLjM2Wk00LjExLDEyNy42MWEzMC43NywzMC43NywwLDAsMCwzNi44MSwxMy42MVYxMTguMzdsLTUsMi44OGExMC40LDEwLjQsMCwxLDEtMTAuNC0xOEw3MS42Nyw3Ni41OSw1MS4zNSw2NC44NmwtMzYsMjAuNzdBMzAuNzgsMzAuNzgsMCwwLDAsNC4xMSwxMjcuNjFaTTE1MS44NCw0Mi43NkEzMC43NywzMC43NywwLDAsMCwxMTUsMjkuMTRWNTJsNS0yLjg5YTEwLjQsMTAuNCwwLDEsMSwxMC40LDE4TDg0LjI4LDkzLjc3bDIwLjMyLDExLjc0LDM2LTIwLjc4QTMwLjc2LDMwLjc2LDAsMCwwLDE1MS44NCw0Mi43NlptLS4xOSw4NS4xOEEzMC43NywzMC43NywwLDAsMCwxNDUsODkuMjVsLTE5Ljc5LDExLjQzLDUsMi44OGExMC40LDEwLjQsMCwwLDEtMTAuNCwxOEw3My42OSw5NC45NHYyMy40N2wzNiwyMC43N0EzMC43NiwzMC43NiwwLDAsMCwxNTEuNjUsMTI3Ljk0Wk00LjMsNDIuNDNhMzAuNzgsMzAuNzgsMCwwLDAsNi42MiwzOC42OUwzMC43MSw2OS42OWwtNS0yLjg5YTEwLjQsMTAuNCwwLDEsMSwxMC40LTE4TDgyLjI2LDc1LjQzVjUybC0zNi0yMC43OEEzMC43NiwzMC43NiwwLDAsMCw0LjMsNDIuNDNaIi8+PC9nPjwvZz48L3N2Zz4=" alt="">UMUZI <span class="muted" style="font-weight:400;letter-spacing:0">XA Tracker</span></div>
+<nav><a data-nav="overview" href="#overview">Overview</a><a data-nav="followups" href="#followups">Follow-ups</a><a data-nav="learners" href="#learners">Learners</a><a data-nav="cohorts" href="#cohorts">Cohorts</a><a data-nav="checks" href="#checks">Data checks</a><a data-nav="upload" href="#upload">Upload</a></nav>
+<div class="right"><button class="btn dark">Refresh</button></div>
+</div></header>
+<main id="app"></main>
+<script>
+// Shared mock data for the three designs. Totals are the tracker's real aggregates
+// (02 Dec 2026); every name below is made up.
+const AGG = {
+ "kpis": {
+  "Active learners": "274",
+  "Gigs": "212",
+  "Completion": "79%",
+  "Late": "493",
+  "Missing": "352",
+  "At risk": "60"
+ },
+ "updated": "Updated 02 Dec 2026 13:09. 12 Google Classroom classes.",
+ "blocks": [
+  {
+   "Cohort": "XA Apr 2026",
+   "Block": "Block 1: Setting Up for Success",
+   "Learners": 25.0,
+   "Gigs": 37.0,
+   "Due": 925.0,
+   "Turned In": 799.0,
+   "Completion %": 0.86,
+   "Late": 104.0,
+   "Missing": 80.0,
+   "At Risk": 5.0,
+   "Watch": 8.0,
+   "On Track": 12.0,
+   "Milestone Payout (R)": 14000.0
+  },
+  {
+   "Cohort": "XA Apr 2026",
+   "Block": "Block 2: Umuzi Practice Gigs",
+   "Learners": 22.0,
+   "Gigs": 22.0,
+   "Due": 331.0,
+   "Turned In": 261.0,
+   "Completion %": 0.79,
+   "Late": 43.0,
+   "Missing": 34.0,
+   "At Risk": 5.0,
+   "Watch": 7.0,
+   "On Track": 10.0,
+   "Milestone Payout (R)": 5000.0
+  },
+  {
+   "Cohort": "XA Apr 2026",
+   "Block": "Block 3: Social Gigs",
+   "Learners": 20.0,
+   "Gigs": 15.0,
+   "Due": 285.0,
+   "Turned In": 236.0,
+   "Completion %": 0.83,
+   "Late": 46.0,
+   "Missing": 23.0,
+   "At Risk": 2.0,
+   "Watch": 6.0,
+   "On Track": 12.0,
+   "Milestone Payout (R)": 7500.0
+  },
+  {
+   "Cohort": "XA Jul 2026",
+   "Block": "Block 1: Setting Up for Success",
+   "Learners": 30.0,
+   "Gigs": 27.0,
+   "Due": 810.0,
+   "Turned In": 720.0,
+   "Completion %": 0.89,
+   "Late": 136.0,
+   "Missing": 12.0,
+   "At Risk": 1.0,
+   "Watch": 6.0,
+   "On Track": 23.0,
+   "Milestone Payout (R)": 22000.0
+  },
+  {
+   "Cohort": "XA Jul 2026",
+   "Block": "Block 2: Umuzi Practice Gigs",
+   "Learners": 30.0,
+   "Gigs": 4.0,
+   "Due": 59.0,
+   "Turned In": 55.0,
+   "Completion %": 0.93,
+   "Late": 1.0,
+   "Missing": 4.0,
+   "At Risk": 4.0,
+   "Watch": 0.0,
+   "On Track": 26.0,
+   "Milestone Payout (R)": 26000.0
+  },
+  {
+   "Cohort": "XA Jul 2026 Wesbank",
+   "Block": "Block 1: Setting Up for Success",
+   "Learners": 5.0,
+   "Gigs": 27.0,
+   "Due": 135.0,
+   "Turned In": 80.0,
+   "Completion %": 0.59,
+   "Late": 4.0,
+   "Missing": 24.0,
+   "At Risk": 3.0,
+   "Watch": 1.0,
+   "On Track": 1.0,
+   "Milestone Payout (R)": 0.0
+  },
+  {
+   "Cohort": "XA Nov 2026 TCX",
+   "Block": "Block 2: Umuzi Practice Gigs",
+   "Learners": 74.0,
+   "Gigs": 8.0,
+   "Due": 76.0,
+   "Turned In": 69.0,
+   "Completion %": 0.91,
+   "Late": 8.0,
+   "Missing": 7.0,
+   "At Risk": 6.0,
+   "Watch": 0.0,
+   "On Track": 68.0,
+   "Milestone Payout (R)": 16000.0
+  },
+  {
+   "Cohort": "XA Oct 2026 TCX",
+   "Block": "Block 2: Umuzi Practice Gigs",
+   "Learners": 76.0,
+   "Gigs": 13.0,
+   "Due": 345.0,
+   "Turned In": 273.0,
+   "Completion %": 0.79,
+   "Late": 10.0,
+   "Missing": 24.0,
+   "At Risk": 18.0,
+   "Watch": 7.0,
+   "On Track": 51.0,
+   "Milestone Payout (R)": 48000.0
+  },
+  {
+   "Cohort": "XA Sep 2026 TCX",
+   "Block": "Block 1: Setting Up for Success",
+   "Learners": 72.0,
+   "Gigs": 30.0,
+   "Due": 2160.0,
+   "Turned In": 1587.0,
+   "Completion %": 0.73,
+   "Late": 51.0,
+   "Missing": 27.0,
+   "At Risk": 20.0,
+   "Watch": 17.0,
+   "On Track": 35.0,
+   "Milestone Payout (R)": 24000.0
+  },
+  {
+   "Cohort": "XA Sep 2026 TCX",
+   "Block": "Block 2: Umuzi Practice Gigs",
+   "Learners": 73.0,
+   "Gigs": 15.0,
+   "Due": 658.0,
+   "Turned In": 546.0,
+   "Completion %": 0.83,
+   "Late": 38.0,
+   "Missing": 31.0,
+   "At Risk": 9.0,
+   "Watch": 19.0,
+   "On Track": 45.0,
+   "Milestone Payout (R)": 41000.0
+  },
+  {
+   "Cohort": "XA Sep 2026 TCX",
+   "Block": "Block 3: Social Gigs",
+   "Learners": 64.0,
+   "Gigs": 5.0,
+   "Due": 127.0,
+   "Turned In": 100.0,
+   "Completion %": 0.79,
+   "Late": 22.0,
+   "Missing": 27.0,
+   "At Risk": 21.0,
+   "Watch": 0.0,
+   "On Track": 43.0,
+   "Milestone Payout (R)": 64500.0
+  },
+  {
+   "Cohort": "XA Sep 2026 TCX",
+   "Block": "Block 4: Experience Gigs",
+   "Learners": 68.0,
+   "Gigs": 9.0,
+   "Due": 248.0,
+   "Turned In": 161.0,
+   "Completion %": 0.65,
+   "Late": 30.0,
+   "Missing": 59.0,
+   "At Risk": 25.0,
+   "Watch": 5.0,
+   "On Track": 38.0,
+   "Milestone Payout (R)": 4500.0
+  }
+ ],
+ "retention": [
+  {
+   "Cohort": "XA Apr 2026",
+   "Started": 25.0,
+   "Active": 20.0,
+   "Left": 5.0,
+   "Retention %": 0.8,
+   "Left After": "Block 1: 3, Block 2: 2"
+  },
+  {
+   "Cohort": "XA Jul 2026",
+   "Started": 31.0,
+   "Active": 30.0,
+   "Left": 1.0,
+   "Retention %": 0.97,
+   "Left After": "Block 1: 1"
+  },
+  {
+   "Cohort": "XA Jul 2026 Wesbank",
+   "Started": 5.0,
+   "Active": 5.0,
+   "Left": 0.0,
+   "Retention %": 1.0,
+   "Left After": ""
+  },
+  {
+   "Cohort": "XA Nov 2026 TCX",
+   "Started": 75.0,
+   "Active": 75.0,
+   "Left": 0.0,
+   "Retention %": 1.0,
+   "Left After": ""
+  },
+  {
+   "Cohort": "XA Oct 2026 TCX",
+   "Started": 76.0,
+   "Active": 76.0,
+   "Left": 0.0,
+   "Retention %": 1.0,
+   "Left After": ""
+  },
+  {
+   "Cohort": "XA Sep 2026 TCX",
+   "Started": 73.0,
+   "Active": 68.0,
+   "Left": 5.0,
+   "Retention %": 0.93,
+   "Left After": "Block 2: 3, Block 3: 2"
+  }
+ ],
+ "risk": [
+  {
+   "Cohort": "XA Apr 2026",
+   "At risk": 5,
+   "On track": 6,
+   "Watch": 9
+  },
+  {
+   "Cohort": "XA Jul 2026",
+   "At risk": 4,
+   "On track": 23,
+   "Watch": 3
+  },
+  {
+   "Cohort": "XA Jul 2026 Wesbank",
+   "At risk": 3,
+   "On track": 1,
+   "Watch": 1
+  },
+  {
+   "Cohort": "XA Nov 2026 TCX",
+   "At risk": 6,
+   "On track": 69,
+   "Watch": 0
+  },
+  {
+   "Cohort": "XA Oct 2026 TCX",
+   "At risk": 18,
+   "On track": 51,
+   "Watch": 7
+  },
+  {
+   "Cohort": "XA Sep 2026 TCX",
+   "At risk": 24,
+   "On track": 19,
+   "Watch": 25
+  }
+ ],
+ "types": {
+  "Learning": 113,
+  "Gig": 55,
+  "Admin": 31,
+  "Survey": 13
+ },
+ "checks": 14
+};
+const PEOPLE = [
+  {n:"Lerato Khumalo", c:"XA Jul 2026 Wesbank", b:"Block 1", r:"At risk", m:10, p:0.44, l:2, last:"17 Aug 2026"},
+  {n:"Sipho Ndaba", c:"XA Apr 2026", b:"Block 3", r:"At risk", m:9, p:0.62, l:4, last:"29 Jun 2026"},
+  {n:"Naledi Mokoena", c:"XA Sep 2026 TCX", b:"Block 4", r:"At risk", m:8, p:0.29, l:1, last:"16 Nov 2026"},
+  {n:"Thandeka Zulu", c:"XA Sep 2026 TCX", b:"Block 4", r:"At risk", m:7, p:0.42, l:0, last:"30 Oct 2026"},
+  {n:"Kagiso Molefe", c:"XA Oct 2026 TCX", b:"Block 2", r:"At risk", m:5, p:0.0, l:0, last:"–"},
+  {n:"Ayanda Dlamini", c:"XA Apr 2026", b:"Block 3", r:"At risk", m:6, p:0.71, l:3, last:"6 Aug 2026"},
+  {n:"Bongani Sithole", c:"XA Oct 2026 TCX", b:"Block 2", r:"At risk", m:4, p:0.10, l:0, last:"11 Nov 2026"},
+  {n:"Zanele Mthembu", c:"XA Jul 2026", b:"Block 2", r:"Watch", m:2, p:0.66, l:1, last:"3 Sep 2026"},
+  {n:"Tumelo Phiri", c:"XA Nov 2026 TCX", b:"Block 2", r:"Watch", m:1, p:0.75, l:0, last:"28 Nov 2026"},
+  {n:"Palesa Nkosi", c:"XA Sep 2026 TCX", b:"Block 3", r:"Watch", m:2, p:0.78, l:2, last:"20 Nov 2026"},
+  {n:"Lwazi Mahlangu", c:"XA Oct 2026 TCX", b:"Block 2", r:"On track", m:0, p:1.0, l:0, last:"30 Nov 2026"},
+  {n:"Refilwe Maseko", c:"XA Nov 2026 TCX", b:"Block 2", r:"On track", m:0, p:1.0, l:0, last:"1 Dec 2026"},
+];
+const PROFILE = {
+  n:"Kagiso Molefe", c:"XA Oct 2026 TCX", b:"Block 2", status:"Active", r:"At risk",
+  p:0.0, done:0, due:6, m:5, l:0, grade:null, earned:0,
+  blocks:[{b:"Block 2", p:0.0, ms:"Not yet"}],
+  work:[
+    {g:"Learner Support Prioritisation 1.1: Framing & Ethics", t:"Gig", s:"Missing", d:"7 Nov 2026"},
+    {g:"Learner Support Prioritisation 1.2: Exploratory Analysis", t:"Gig", s:"Missing", d:"7 Nov 2026"},
+    {g:"Learner Support Prioritisation 2.1: Prioritisation Logic", t:"Gig", s:"Missing", d:"7 Nov 2026"},
+    {g:"Learner Support Prioritisation 2.2: Final Delivery", t:"Gig", s:"Missing", d:"7 Nov 2026"},
+    {g:"Umuzi Skills and Readiness Survey", t:"Survey", s:"Missing", d:"11 Nov 2026"},
+    {g:"Engagement Rating", t:"Gig", s:"Not submitted", d:"–"},
+  ],
+};
+const CHECKS = [
+  {k:"Lindiwe Ngema · XA Nov 2026 TCX", s:"Active", p:null, why:"Same account also in Lindiwe Ngema · XA Oct 2026 TCX"},
+  {k:"Lindiwe Ngema · XA Oct 2026 TCX", s:"Active", p:1.0, why:"Same account also in Lindiwe Ngema · XA Nov 2026 TCX"},
+  {k:"Mandla Shezi · XA Sep 2026 TCX", s:"Active", p:0.71, why:"Same name as Mandla Shezi · XA Sep 2026 TCX (2)"},
+  {k:"Mandla Shezi · XA Sep 2026 TCX (2)", s:"Left after Block 2", p:1.0, why:"Same name as Mandla Shezi · XA Sep 2026 TCX"},
+  {k:"Nomsa Radebe · XA Oct 2026 TCX", s:"Active", p:1.0, why:"Same name as Nomsa Radebe · XA Oct 2026 TCX (2)"},
+];
+const UPLOAD = [
+  {n:"Kagiso Molefe", c:"XA Oct 2026", m:"Found", k:"Kagiso Molefe · XA Oct 2026 TCX", s:100},
+  {n:"Zanele Mthembu", c:"XA July 2026", m:"Found", k:"Zanele Mthembu · XA Jul 2026", s:100},
+  {n:"Tumelo Pheri", c:"XA Nov 2026", m:"Found", k:"Tumelo Phiri · XA Nov 2026 TCX", s:96},
+  {n:"T. Mahlangu", c:"XA Oct 2026", m:"Possibly", k:"Lwazi Mahlangu · XA Oct 2026 TCX", s:84},
+  {n:"Sample Person", c:"XA Oct 2026", m:"Not found", k:"", s:54},
+];
+const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
+const short = b => b.split(":")[0];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const initials = n => n.split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase();
+const COHORTS = [...new Set(AGG.blocks.map(b => b.Cohort))];
+function cohortStats(c) {
+  const rows = AGG.blocks.filter(b => b.Cohort === c);
+  const due = rows.reduce((a, r) => a + r.Due, 0), done = rows.reduce((a, r) => a + r["Turned In"], 0);
+  const ret = AGG.retention.find(r => r.Cohort === c) || {};
+  const risk = AGG.risk.find(r => r.Cohort === c) || {};
+  return {rows, due, done, p: due ? done / due : null, ret, risk,
+    missing: rows.reduce((a, r) => a + r.Missing, 0), latest: rows[rows.length - 1]};
+}
+function route(render) {
+  const go = () => {
+    const page = (location.hash || "#overview").slice(1);
+    document.querySelectorAll("[data-nav]").forEach(a =>
+      a.classList.toggle("on", a.dataset.nav === page));
+    render(page);
+    window.scrollTo(0, 0);
+  };
+  window.addEventListener("hashchange", go);
+  go();
+}
+
+const app = document.getElementById("app");
+const band = p => p < .6 ? "r" : p < .8 ? "w" : "";
+const riskPill = r => `<span class="pill ${r==="At risk"?"r":r==="Watch"?"w":"g"}">${r}</span>`;
+const P = {
+overview(){
+  const k=AGG.kpis;
+  return `<section class="hero"><div><h1>XA Tracker</h1><p>${esc(AGG.updated)}</p></div>
+  <div class="big"><div><b>${k["Active learners"]}</b><span>Active learners</span></div><div class="warn"><b>${k["At risk"]}</b><span>At risk</span></div></div></section>
+  <div class="kpis">${[["Completion",k.Completion,"Of due work"],["Work items",k.Gigs,"In Classroom"],["Late",k.Late,"Turned in after due date"],["Missing",k.Missing,"Past due"]].map(([a,b,c])=>`<div class="kpi"><span>${a}</span><b>${b}</b><i>${c}</i></div>`).join("")}</div>
+  <div class="grid2"><div><h2>Completion by cohort and block</h2><div class="card">
+  ${AGG.blocks.map(b=>`<div class="row"><span>${b.Cohort} · ${short(b.Block)}</span><div class="track"><div class="fill ${band(b["Completion %"])}" style="width:${b["Completion %"]*100}%"></div></div><b>${pct(b["Completion %"])}</b></div>`).join("")}
+  </div></div><div><h2>Learners by risk</h2><div class="card"><div class="legend"><span><i style="background:var(--red)"></i>At risk</span><span><i style="background:var(--accent)"></i>Watch</span><span><i style="background:var(--green)"></i>On track</span></div>
+  ${AGG.risk.map(r=>{const t=(r["At risk"]||0)+(r.Watch||0)+(r["On track"]||0);return `<div class="row" style="grid-template-columns:150px 1fr 36px"><span>${r.Cohort}</span><div class="stack"><div style="width:${r["At risk"]/t*100}%;background:var(--red)"></div><div style="width:${r.Watch/t*100}%;background:var(--accent)"></div><div style="width:${r["On track"]/t*100}%;background:var(--green)"></div></div><b>${t}</b></div>`}).join("")}
+  </div><h2>Retention</h2><div class="card" style="padding:8px 10px"><table><thead><tr><th>Cohort</th><th>Started</th><th>Active</th><th>Retention</th></tr></thead><tbody>
+  ${AGG.retention.map(r=>`<tr><td>${r.Cohort}</td><td>${r.Started}</td><td>${r.Active}</td><td><b>${pct(r["Retention %"])}</b></td></tr>`).join("")}</tbody></table></div></div></div>`;
+},
+followups(){
+  return `<h1 class="page">Follow-ups</h1><p class="sub">Active learners at risk or on watch, most missing first.</p>
+  <div class="filters"><span class="chip on">At risk</span><span class="chip">Watch</span><span class="chip">All cohorts ▾</span><span style="margin-left:auto"><button class="btn">Download CSV</button></span></div>
+  <div class="card" style="padding:6px 10px"><table><thead><tr><th>Learner</th><th>Cohort</th><th>Block</th><th>Status</th><th>Missing</th><th>Completion</th><th>Last turned in</th></tr></thead><tbody>
+  ${PEOPLE.filter(p=>p.r!=="On track").map(p=>`<tr><td><b>${p.n}</b></td><td>${p.c}</td><td>${p.b}</td><td>${riskPill(p.r)}</td><td>${p.m}</td><td>${pct(p.p)}</td><td class="muted">${p.last}</td></tr>`).join("")}</tbody></table></div>`;
+},
+learners(){
+  const x=PROFILE;
+  return `<input class="search" value="${x.n}" placeholder="Search by name">
+  <div class="prof"><div class="av">${initials(x.n)}</div><div><h1>${x.n} ${riskPill(x.r)}</h1><div class="muted">${x.c} · ${x.b} · ${x.status}</div></div></div>
+  <div class="kpis">${[["Completion",pct(x.p)],["Turned in",`${x.done} of ${x.due}`],["Missing",x.m],["Milestones","R"+x.earned]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("")}</div>
+  <h2>Work</h2><div class="card" style="padding:6px 10px"><table><thead><tr><th>Work</th><th>Type</th><th>Status</th><th>Due</th><th></th></tr></thead><tbody>
+  ${x.work.map(w=>`<tr><td>${w.g}</td><td>${w.t}</td><td>${w.s==="Missing"?'<span class="pill r">Missing</span>':'<span class="pill n">'+w.s+'</span>'}</td><td class="muted">${w.d}</td><td><a href="#learners" class="muted">Open ↗</a></td></tr>`).join("")}</tbody></table></div>`;
+},
+cohorts(){
+  const c=COHORTS[COHORTS.length-1], s=cohortStats(c);
+  return `<h1 class="page">Cohorts</h1><p class="sub">${COHORTS.length} cohorts.</p>
+  <div class="cohorts">${COHORTS.map(n=>{const t=cohortStats(n);return `<div class="cc ${n===c?"on":""}"><h3>${n}</h3><div class="muted">${short(t.latest.Block)}</div><div class="n">${pct(t.p)}</div><div class="muted">${t.ret.Active||"–"} active · ${t.risk["At risk"]||0} at risk</div></div>`}).join("")}</div>
+  <h2>${c}: blocks</h2><div class="card" style="padding:6px 10px"><table><thead><tr><th>Block</th><th>Learners</th><th>Work</th><th>Completion</th><th>Missing</th><th>At risk</th><th>Payout</th></tr></thead><tbody>
+  ${s.rows.map(b=>`<tr><td>${b.Block}</td><td>${b.Learners}</td><td>${b.Gigs}</td><td><b>${pct(b["Completion %"])}</b></td><td>${b.Missing}</td><td>${b["At Risk"]}</td><td>R${b["Milestone Payout (R)"].toLocaleString()}</td></tr>`).join("")}</tbody></table></div>`;
+},
+checks(){
+  return `<h1 class="page">Data checks</h1><p class="sub">Possible duplicate accounts and learners in two cohorts.</p>
+  <div class="note">To merge two accounts: on the Learners tab of the sheet, type the main Learner Key in the other row's Same As column, then refresh.</div>
+  <div class="card" style="padding:6px 10px"><table><thead><tr><th>Learner</th><th>Status</th><th>Completion</th><th>Check</th></tr></thead><tbody>
+  ${CHECKS.map(c=>`<tr><td><b>${c.k}</b></td><td>${c.s}</td><td>${pct(c.p)}</td><td class="muted">${c.why}</td></tr>`).join("")}</tbody></table></div>`;
+},
+upload(){
+  const n=m=>UPLOAD.filter(u=>u.m===m).length;
+  return `<h1 class="page">Upload</h1><p class="sub">Compare a spreadsheet with the learners in Classroom.</p>
+  <div class="note">Uploaded data is not verified. It is not saved and does not change the tracker.</div>
+  <div class="drop"><b style="font-size:1.1rem;color:var(--ink)">Drop an .xlsx or .csv file</b><br><span class="muted">or</span><br><button class="btn" style="margin-top:10px">Choose file</button></div>
+  <h2>Learners in file</h2><div class="kpis">${[["Names in file",UPLOAD.length],["Found",n("Found")],["Possible match",n("Possibly")],["Not found",n("Not found")]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("")}</div>
+  <div class="card" style="padding:6px 10px;margin-top:16px"><table><thead><tr><th>Name in file</th><th>Cohort in file</th><th>Match</th><th>Classroom learner</th></tr></thead><tbody>
+  ${UPLOAD.map(u=>`<tr><td>${u.n}</td><td>${u.c}</td><td><span class="pill ${u.m==="Found"?"g":u.m==="Possibly"?"w":"r"}">${u.m}</span></td><td>${u.k||"–"}</td></tr>`).join("")}</tbody></table></div>`;
+}};
+route(p => app.innerHTML = (P[p]||P.overview)());
+</script></body></html>

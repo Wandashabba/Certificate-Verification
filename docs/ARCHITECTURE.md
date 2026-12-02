@@ -100,6 +100,8 @@ flowchart TD
 | `classroom.courses.readonly` | List courses and read names | sensitive |
 | `classroom.coursework.students` | Read coursework and **all** students' submissions; create assignments; grade and return submissions on Cert Ver's own assignments | sensitive |
 | `classroom.rosters.readonly` | Student list and names for the name check | sensitive |
+| `classroom.coursework.me.readonly` | `certver mywork`: the account's own assignments and submissions in classes it is enrolled in (added 2026-11-12) | sensitive |
+| `classroom.topics.readonly` | Topic names for `certver mywork` (added 2026-11-12) | sensitive |
 | `classroom.profile.emails` (optional) | Only if we want emails in Notes or to disambiguate same-name learners | sensitive |
 | `drive.readonly` | Download attachment files owned by learners | **restricted** |
 | `spreadsheets` | Read validation and write rows in the existing tracker | sensitive |

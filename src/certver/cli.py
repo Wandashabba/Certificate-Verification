@@ -11,14 +11,18 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from certver import cohorts
 from certver import doctor as doctor_checks
 from certver.cache import ExtractionCache
 from certver.evaluate import load_cases, local_fetch, run_eval
 from certver.models import Outcome
+from certver.mywork import GIG_COLUMNS, gig_row
 from certver.pipeline import ConfigError, RunReport, course_wanted, scan
 from certver.rules import Rules, load_rules
 from certver.settings import Settings, set_env_value
+from certver.sheet import cohort_sheet
 from certver.sheet.runs import RUN_HEADERS, append_run, run_row
+from certver.sheet.schema import a1
 from certver.verify.credly import CredlyReader
 from certver.verify.submission import Verifier
 from certver.verify.vision import Extractor, FatalExtractionError, make_client
@@ -170,6 +174,200 @@ def assignment_list(
     console.print(table)
 
 
+@app.command("mywork")
+def mywork_cmd(
+    csv_path: Annotated[Path, typer.Option("--csv", help="Where to save the rows.")],
+) -> None:
+    """Save the account's own learner work (classes it is enrolled in) as gig-tracker rows."""
+    settings = Settings()
+    svc = classroom.service(_credentials(settings))
+    today = datetime.now(ZoneInfo(settings.timezone)).date()
+    rows = []
+    with console.status("Reading your classes…"):
+        for course in classroom.list_enrolled_courses(svc):
+            topics = classroom.list_topics(svc, course.id)
+            teachers = classroom.list_teachers(svc, course.id)
+            for work, submission in classroom.list_my_work(svc, course.id):
+                rows.append(gig_row(course, work, submission, topics, teachers, today))
+    with csv_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=GIG_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    console.print(f"Saved {len(rows)} rows to {csv_path}")
+
+
+@app.command("cohorts")
+def cohorts_cmd(
+    create: Annotated[
+        str | None,
+        typer.Option("--create", help="Create a new tracker with this title (saved in .env)."),
+    ] = None,
+    classroom_filter: Annotated[
+        list[str] | None,
+        typer.Option("--classroom", "-c", help="Classroom ID or part of its name. Repeatable."),
+    ] = None,
+) -> None:
+    """Rebuild the gig & learner tracker from the classes this account teaches."""
+    settings = Settings()
+    creds = _credentials(settings)
+    csvc, ssvc = classroom.service(creds), sheets.service(creds)
+    tz = ZoneInfo(settings.timezone)
+    now = datetime.now(tz)
+
+    data = []
+    with console.status("Reading Classroom…"):
+        for course in classroom.list_teaching_courses(csvc):
+            if not course_wanted(course, classroom_filter):
+                continue
+            data.append(
+                cohorts.ClassData(
+                    info=cohorts.parse_class(course.id, course.name, course.section),
+                    work=classroom.list_all_work(csvc, course.id),
+                    submissions=classroom.list_all_submissions(csvc, course.id),
+                    students={
+                        uid: s.full_name
+                        for uid, s in classroom.list_students(csvc, course.id).items()
+                    },
+                    teachers=classroom.list_teachers(csvc, course.id),
+                    topics=classroom.list_topics(csvc, course.id),
+                )
+            )
+    if not data:
+        _fail("This account teaches no matching classes.")
+
+    if create:
+        sid, url = sheets.create_spreadsheet(ssvc, cohort_sheet.spreadsheet_body(create))
+        set_env_value(Path(".env"), "COHORT_SPREADSHEET_ID", sid)
+        console.print(f"[green]Created[/] {create}: {url} (saved as COHORT_SPREADSHEET_ID)")
+    elif settings.cohort_spreadsheet_id:
+        sid = settings.cohort_spreadsheet_id
+    else:
+        _fail('No tracker yet. Run with --create "<title>" first.')
+
+    # Settings people keep in the sheet: class overrides, work types, merges, milestones.
+    layout_ids = {s["properties"]["sheetId"] for s in sheets.sheet_layout(ssvc, sid)}
+    sheets.batch_update(
+        ssvc,
+        sid,
+        cohort_sheet.missing_tab_requests(layout_ids) + cohort_sheet.tab_requests(),
+    )
+    tabs = list(cohort_sheet.DATA_TABS)
+    existing = dict(
+        zip(tabs, sheets.batch_read_values(ssvc, sid, [a1(t, "A1:AZ") for t in tabs]), strict=True)
+    )
+    read_as = [d.info for d in data]
+    overrides = {
+        r.get("Classroom ID", ""): r for r in cohort_sheet.records(existing[cohort_sheet.CLASSES])
+    }
+    for d in data:
+        row = overrides.get(d.info.course_id)
+        if row is None:  # new class: seed known aliases
+            row = {"Cohort Override": cohorts.COHORT_ALIASES.get(d.info.cohort, "")}
+        d.info = cohorts.with_override(
+            d.info, row.get("Cohort Override", ""), row.get("Block Override", "")
+        )
+    learner_records = cohort_sheet.records(existing[cohort_sheet.LEARNERS])
+    uid_by_key = {r.get("Learner Key", ""): r.get("Classroom User ID", "") for r in learner_records}
+    report_settings = cohorts.Settings(
+        work_types={
+            r.get("Classroom ID", ""): r["Type"]
+            for r in cohort_sheet.records(existing[cohort_sheet.GIGS])
+            if r.get("Type") in cohorts.WORK_TYPES
+        },
+        same_as={
+            (r["Cohort"], r["Classroom User ID"]): uid_by_key[r["Same As"]]
+            for r in learner_records
+            if uid_by_key.get(r.get("Same As", "")) and r.get("Classroom User ID")
+        },
+        milestones=cohorts.parse_milestones(existing[cohort_sheet.MILESTONES]),
+    )
+    tracking: list[list[str]] = []
+    if settings.gig_management_spreadsheet_id:
+        gm = settings.gig_management_spreadsheet_id
+        try:
+            repo, tracking = sheets.batch_read_values(
+                ssvc, gm, [a1("Gig Repository", "A1:Z500"), a1("Gig Tracking", "A1:Z200")]
+            )
+            report_settings.repository = cohort_sheet.records(repo)
+        except Exception as exc:  # the team's sheet is optional; carry on without it
+            console.print(f"[yellow]Could not read the Gig Management sheet:[/] {exc}")
+
+    report = cohorts.build(data, now, report_settings)
+    cohort_sheet.merge_manual(
+        report.gigs, existing[cohort_sheet.GIGS], "Classroom ID", cohorts.GIG_MANUAL
+    )
+    cohort_sheet.merge_manual(
+        report.learners, existing[cohort_sheet.LEARNERS], "Learner Key", cohorts.LEARNER_MANUAL
+    )
+    rows = {
+        cohort_sheet.GIGS: report.gigs,
+        cohort_sheet.PARTICIPANTS: report.participants,
+        cohort_sheet.LEARNERS: report.learners,
+        cohort_sheet.CLASSES: cohorts.class_rows(read_as, data, report),
+        cohort_sheet.MILESTONES: cohorts.milestone_rows(report_settings.milestones),
+    }
+    plan = cohorts.plan_rows(tracking, report)
+
+    # Filters people set, and a learner picked below B2 (B2 is the only picker).
+    filters = cohort_sheet.kept_filters(
+        sheets.sheet_layout(ssvc, sid), {t: (existing[t] or [[]])[0] for t in tabs}
+    )
+    keys = {r["Learner Key"] for r in report.learners}
+    picked = [
+        v[0]
+        for v in sheets.read_values(ssvc, sid, a1(cohort_sheet.VIEW, "B3:B3"))
+        if v and v[0] in keys
+    ]
+
+    with console.status("Writing the tracker…"):
+        for tab in tabs:
+            sheets.set_row_count(
+                ssvc, sid, cohort_sheet.SHEET_IDS[tab], max(len(rows[tab]) + 50, 200)
+            )
+        sheets.clear_ranges(
+            ssvc,
+            sid,
+            [a1(t, "A1:AZ") for t in tabs] + cohort_sheet.dashboard_clear_ranges(),
+        )
+        data_values = [
+            (a1(tab, "A1"), cohort_sheet.table(columns, rows[tab]))
+            for tab, columns in cohort_sheet.DATA_TABS.items()
+        ]
+        refreshed = now.strftime("%d %b %Y %H:%M")
+        first = report.learners[0]["Learner Key"] if create and report.learners else None
+        first = picked[0] if picked else first
+        sheets.batch_write_values(
+            ssvc,
+            sid,
+            data_values
+            + cohort_sheet.dashboard_values(report, refreshed, len(data), plan)
+            + cohort_sheet.learner_view_values(first)
+            + cohort_sheet.about_values(),
+        )
+        sheets.batch_update(
+            ssvc,
+            sid,
+            cohort_sheet.reset_requests(sheets.sheet_layout(ssvc, sid))
+            + cohort_sheet.format_requests(len(report.learners), filters),
+        )
+
+    # Keep today's numbers so the app can show trends (the sheet only holds the latest).
+    from certver.store import Store
+
+    store = Store(settings.app_db)
+    store.save_snapshot(now.date(), report.blocks, report.learners)
+    store.log(settings.google_account or "certver", "refresh", f"{len(data)} classes")
+    store.close()
+
+    active = [r for r in report.learners if r.get("Status") == "Active"]
+    at_risk = sum(r["At-Risk Status"] == "At risk" for r in active)
+    console.print(
+        f"{len(data)} classes: {len(report.gigs)} work items, {len(active)} active learners "
+        f"({at_risk} at risk), {len(report.learners) - len(active)} left or merged. "
+        f"Left out {report.skipped_submissions} submissions from removed accounts."
+    )
+
+
 def _credentials(settings: Settings):
     try:
         return auth.load_credentials(settings)
@@ -183,6 +381,103 @@ def _one_course(svc, name: str):
         found = ", ".join(c.name for c in matches) or "none"
         _fail(f"--classroom {name!r} must match exactly one classroom (matched: {found}).")
     return matches[0]
+
+
+@app.command("digest")
+def digest_cmd(
+    days: Annotated[int, typer.Option(help="Compare with this many days ago.")] = 7,
+) -> None:
+    """Print the weekly summary: at risk per cohort, who is new, who recovered, who has no
+    follow-up logged. Reads the tracker and the app's history; sends nothing."""
+    from datetime import date, timedelta
+
+    from certver.app import data
+    from certver.store import Store
+
+    settings = Settings()
+    if not settings.cohort_spreadsheet_id:
+        _fail("No tracker yet. Run certver cohorts first.")
+    t = data.load(sheets.service(_credentials(settings)), settings.cohort_spreadsheet_id)
+    store = Store(settings.app_db)
+    target = (date.today() - timedelta(days=days)).isoformat()
+    earlier = [d for d in store.days() if d <= target]
+    before = store.learners_on(earlier[-1]) if earlier else {}
+    console.print(
+        data.digest_text(data.digest(t, before, store.latest_outcomes(), days), t.updated)
+    )
+    if not before:
+        console.print(f"[yellow]No history from {days} days ago yet, so no comparison.[/]")
+
+
+@app.command("schedule")
+def schedule_cmd(
+    hour: Annotated[int, typer.Option(help="Hour of the day (24h, this computer's time).")] = 6,
+    install: Annotated[
+        bool, typer.Option(help="Install it (macOS). Without this, only show.")
+    ] = False,
+) -> None:
+    """Refresh the tracker every morning on this Mac (launchd). Shows the job unless --install."""
+    import shutil
+
+    certver = shutil.which("certver") or "certver"
+    root = Path.cwd()
+    log = root / ".certver" / "schedule.log"
+    plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>org.umuzi.certver.cohorts</string>
+  <key>ProgramArguments</key><array><string>{certver}</string><string>cohorts</string></array>
+  <key>WorkingDirectory</key><string>{root}</string>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>{hour}</integer>
+    <key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>{log}</string>
+  <key>StandardErrorPath</key><string>{log}</string>
+</dict></plist>
+"""
+    target = Path.home() / "Library" / "LaunchAgents" / "org.umuzi.certver.cohorts.plist"
+    if not install:
+        console.print(plist)
+        console.print(f"Run with --install to save this to {target} and turn it on.")
+        return
+    import subprocess
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(plist, encoding="utf-8")
+    subprocess.run(["launchctl", "unload", str(target)], check=False, capture_output=True)
+    subprocess.run(["launchctl", "load", str(target)], check=True)
+    console.print(
+        f"[green]Installed.[/] The tracker refreshes every day at {hour:02d}:00. "
+        f"Log: {log}. Remove with: launchctl unload {target} && rm {target}"
+    )
+
+
+@app.command("app")
+def app_cmd(
+    port: Annotated[int, typer.Option(help="Port on this computer.")] = 8501,
+) -> None:
+    """Open the tracker web app in your browser (needs: uv sync --extra app)."""
+    import subprocess
+    import sys
+
+    try:
+        import streamlit  # noqa: F401
+    except ImportError:
+        _fail("The app isn't installed. Run: uv sync --extra app")
+    main = Path(__file__).parent / "app" / "main.py"
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "streamlit",
+            "run",
+            str(main),
+            "--server.port",
+            str(port),
+            "--server.headless",
+            "false",
+        ],
+        check=False,
+    )
 
 
 @app.command()

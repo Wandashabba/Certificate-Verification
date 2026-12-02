@@ -24,6 +24,12 @@ dependencies = [
 [project.scripts]
 certver = "certver.cli:app"
 
+[project.optional-dependencies]
+app = [
+    "openpyxl>=3.1.5",
+    "streamlit>=1.68.0",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.2",

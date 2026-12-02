@@ -22,3 +22,9 @@ build/
 .DS_Store
 .vscode/
 .idea/
+
+# Cohort files typed up by others (learner names, POPIA)
+imports/
+
+# Web app sign-in secrets
+.streamlit/secrets.toml

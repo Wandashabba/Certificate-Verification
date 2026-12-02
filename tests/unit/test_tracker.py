@@ -148,7 +148,7 @@ def test_learner_name_links_to_the_submission():
     from certver.sheet.tracker import hyperlink
 
     url = "https://classroom.google.com/c/ODY3/a/ODY4/submissions/by-status/and-sort-name/student/ODQw"
-    assert hyperlink(url, "Anele Msomi") == f'=HYPERLINK("{url}","Anele Msomi")'
+    assert hyperlink(url, "Lindo Testname") == f'=HYPERLINK("{url}","Lindo Testname")'
 
 
 def test_hyperlink_is_safe():

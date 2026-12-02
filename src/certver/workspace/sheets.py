@@ -153,3 +153,56 @@ def create_sandbox(svc, title: str, markers: list[str], rules: Rules) -> tuple[s
         )
     )
     return sid, created["spreadsheetUrl"]
+
+
+def create_spreadsheet(svc, body: dict) -> tuple[str, str]:
+    """Create a spreadsheet owned by the signed-in account. Returns (ID, URL)."""
+    created = execute(svc.spreadsheets().create(body=body, fields="spreadsheetId,spreadsheetUrl"))
+    return created["spreadsheetId"], created["spreadsheetUrl"]
+
+
+def batch_update(svc, spreadsheet_id: str, requests: list[dict]) -> None:
+    if requests:
+        execute(
+            svc.spreadsheets().batchUpdate(
+                spreadsheetId=spreadsheet_id, body={"requests": requests}
+            )
+        )
+
+
+def clear_ranges(svc, spreadsheet_id: str, ranges: list[str]) -> None:
+    if ranges:
+        execute(
+            svc.spreadsheets()
+            .values()
+            .batchClear(spreadsheetId=spreadsheet_id, body={"ranges": ranges})
+        )
+
+
+def set_row_count(svc, spreadsheet_id: str, sheet_id: int, rows: int) -> None:
+    batch_update(
+        svc,
+        spreadsheet_id,
+        [
+            {
+                "updateSheetProperties": {
+                    "properties": {"sheetId": sheet_id, "gridProperties": {"rowCount": rows}},
+                    "fields": "gridProperties.rowCount",
+                }
+            }
+        ],
+    )
+
+
+def sheet_layout(svc, spreadsheet_id: str) -> list[dict]:
+    """Each tab's ID, charts, conditional-format rules and filter."""
+    resp = execute(
+        svc.spreadsheets().get(
+            spreadsheetId=spreadsheet_id,
+            fields=(
+                "sheets(properties(sheetId),charts(chartId),conditionalFormats,"
+                "basicFilter(filterSpecs,sortSpecs))"
+            ),
+        )
+    )
+    return resp.get("sheets", [])

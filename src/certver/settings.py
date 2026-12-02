@@ -15,11 +15,20 @@ class Settings(BaseSettings):
     google_account: str | None = None
     google_workspace_domain: str = "umuzi.org"
     tracker_spreadsheet_id: str | None = None
+    # `certver cohorts` output: the Experience Accelerator gig & learner tracker.
+    cohort_spreadsheet_id: str | None = None
+    # The team's Gig Management sheet (read only): Gig Repository and Gig Tracking tabs.
+    gig_management_spreadsheet_id: str | None = None
     gemini_api_key: SecretStr | None = None
     # A dated release, not a `-latest` alias, so results stay reproducible and the cache valid.
     gemini_model: str = "gemini-3.5-flash"
     rules_file: Path = Path("config/rules.yaml")
     state_dir: Path = Path(".certver")
+    # The web app's records (history, follow-ups, uploads, payouts, audit log). Holds learner
+    # names, so it lives in the git-ignored state folder.
+    app_db: Path = Path(".certver/app.db")
+    # Who the app says made a change when nobody is signed in (running on your own computer).
+    app_local_user: str = "Coordinator"
     timezone: str = "Africa/Johannesburg"
 
 

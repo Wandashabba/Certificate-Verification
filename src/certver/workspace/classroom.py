@@ -136,6 +136,134 @@ def grade_and_return(
     )
 
 
+def list_enrolled_courses(svc) -> list[Course]:
+    """Active courses where the signed-in account is a learner."""
+    courses = _paginate(
+        lambda token: svc.courses().list(
+            studentId="me",
+            courseStates=["ACTIVE"],
+            pageSize=100,
+            pageToken=token,
+            fields="nextPageToken,courses(id,name,section,alternateLink,courseState)",
+        ),
+        "courses",
+    )
+    return [Course.model_validate(c) for c in courses]
+
+
+def list_topics(svc, course_id: str) -> dict[str, str]:
+    topics = _paginate(
+        lambda token: (
+            svc.courses().topics().list(courseId=course_id, pageSize=100, pageToken=token)
+        ),
+        "topic",
+    )
+    return {t["topicId"]: t["name"] for t in topics}
+
+
+def list_teachers(svc, course_id: str) -> dict[str, str]:
+    """Teacher user ID -> full name."""
+    teachers = _paginate(
+        lambda token: (
+            svc.courses()
+            .teachers()
+            .list(
+                courseId=course_id,
+                pageSize=100,
+                pageToken=token,
+                fields="nextPageToken,teachers(userId,profile(name(fullName)))",
+            )
+        ),
+        "teachers",
+    )
+    return {t["userId"]: t.get("profile", {}).get("name", {}).get("fullName", "") for t in teachers}
+
+
+def list_all_work(svc, course_id: str) -> list[dict]:
+    """Every published coursework item in a class the account teaches (raw API dicts)."""
+    return _paginate(
+        lambda token: (
+            svc.courses()
+            .courseWork()
+            .list(
+                courseId=course_id,
+                courseWorkStates=["PUBLISHED"],
+                pageSize=100,
+                pageToken=token,
+                fields=(
+                    "nextPageToken,courseWork(id,title,description,workType,state,maxPoints,"
+                    "topicId,creationTime,dueDate,dueTime,alternateLink,creatorUserId)"
+                ),
+            )
+        ),
+        "courseWork",
+    )
+
+
+def list_all_submissions(svc, course_id: str) -> list[dict]:
+    """Every learner's submission for every coursework item in a class (raw API dicts)."""
+    return _paginate(
+        lambda token: (
+            svc.courses()
+            .courseWork()
+            .studentSubmissions()
+            .list(
+                courseId=course_id,
+                courseWorkId="-",
+                pageSize=300,
+                pageToken=token,
+                fields=(
+                    "nextPageToken,studentSubmissions(courseWorkId,userId,state,late,"
+                    "assignedGrade,alternateLink,assignmentSubmission(attachments),"
+                    "submissionHistory(stateHistory))"
+                ),
+            )
+        ),
+        "studentSubmissions",
+    )
+
+
+def list_my_work(svc, course_id: str) -> list[tuple[dict, dict | None]]:
+    """Each assignment in a course the account is enrolled in, with its own submission."""
+    work = _paginate(
+        lambda token: (
+            svc.courses()
+            .courseWork()
+            .list(
+                courseId=course_id,
+                pageSize=100,
+                pageToken=token,
+                fields=(
+                    "nextPageToken,courseWork(id,title,description,workType,maxPoints,topicId,"
+                    "creationTime,dueDate,dueTime,alternateLink,creatorUserId)"
+                ),
+            )
+        ),
+        "courseWork",
+    )
+    submissions = _paginate(
+        lambda token: (
+            svc.courses()
+            .courseWork()
+            .studentSubmissions()
+            .list(
+                courseId=course_id,
+                courseWorkId="-",
+                userId="me",
+                pageSize=100,
+                pageToken=token,
+                fields=(
+                    "nextPageToken,studentSubmissions(courseWorkId,state,late,assignedGrade,"
+                    "assignmentSubmission,submissionHistory)"
+                ),
+            )
+        ),
+        "studentSubmissions",
+    )
+    mine = {s["courseWorkId"]: s for s in submissions}
+    return [(w, mine.get(w["id"])) for w in work]
+
+
 def _paginate(make_request, items_key: str) -> list[dict]:
     items: list[dict] = []
     page_token = None
