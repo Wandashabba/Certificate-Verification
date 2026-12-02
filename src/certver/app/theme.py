@@ -140,7 +140,31 @@ a.uz-tile:hover .uz-mark {{ transform: rotate(14deg) scale(1.04); }}
 .uz-band span {{ position: relative; z-index: 1; opacity: .7; }}
 .uz-card {{ background: {CARD}; border-radius: 28px; padding: 26px; height: 100%; }}
 .uz-card .lab {{ font-size: .9rem; font-weight: 500; color: {MUTED}; margin-bottom: 10px; }}
-.uz-rings {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }}
+.uz-rings {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 18px;
+  margin-top: 6px; }}
+/* Completion dials: the arc draws in and the number counts up, one dial after another */
+@property --uzn {{ syntax: "\\3C integer\\3E"; inherits: false; initial-value: 0; }}
+.uz-dial {{ position: relative; display: inline-block; transition: transform .6s {EASE}; }}
+.uz-dial svg {{ width: 100%; height: 100%; display: block; overflow: visible; }}
+.uz-dial .track {{ fill: none; stroke: {SURFACE}; stroke-width: 9; }}
+.uz-dial .arc {{ fill: none; stroke: var(--col); stroke-width: 9; stroke-linecap: round;
+  stroke-dasharray: var(--v) var(--c);
+  animation: uz-draw 1.7s {EASE} both; animation-delay: calc(var(--i) * 130ms + 150ms);
+  transition: stroke-width .5s {EASE}; }}
+@keyframes uz-draw {{ from {{ stroke-dasharray: 0 var(--c); }} }}
+.uz-dial .num {{ position: absolute; inset: 0; display: grid; place-items: center;
+  font-weight: 600; font-size: 1.05rem; letter-spacing: -.02em;
+  --uzn: var(--n); counter-reset: uzn var(--uzn);
+  animation: uz-count 1.7s {EASE} both; animation-delay: calc(var(--i) * 130ms + 150ms); }}
+.uz-dial .num::after {{ content: counter(uzn) "%"; }}
+.uz-dial .num.none::after {{ content: none; }}
+@keyframes uz-count {{ from {{ --uzn: 0; }} }}
+a.uz-ring:hover .uz-dial {{ transform: translateY(-5px) scale(1.06); }}
+a.uz-ring:hover .uz-dial .arc {{ stroke-width: 12; }}
+.uz-ring small {{ display: block; color: {MUTED}; font-size: .74rem; margin-top: 2px; }}
+@media (prefers-reduced-motion: reduce) {{
+  .uz-dial .arc, .uz-dial .num {{ animation: none; }}
+}}
 .uz-ring {{ text-align: center; }} .uz-ring b {{ display: block; font-size: .85rem;
   font-weight: 600; margin-top: 6px; }}
 .uz-li {{ display: flex; justify-content: space-between; padding: 9px 0;
@@ -264,7 +288,9 @@ a.uz-tile:hover, a.uz-cohort:hover {{ transform: translateY(-2px); }}
   .uz-band b {{ font-size: 1.7rem; }}
   .uz-band::after {{ width: 340px; height: 340px; right: -110px; top: -90px; }}
   .uz-card, .uz-profile {{ padding: 20px; border-radius: 22px; }}
-  .uz-rings {{ gap: 10px; }} .uz-ring svg {{ width: 76px; height: 76px; }}
+  .uz-rings {{ gap: 14px 10px; }}
+  .uz-ring .uz-dial {{ width: 76px !important; height: 76px !important; }}
+  .uz-dial .num {{ font-size: .9rem; }}
   .uz-ring b {{ font-size: .75rem; }}
   .uz-people, .uz-cohorts, .uz-matches {{ grid-template-columns: 1fr; gap: 10px; }}
   .uz-person, .uz-cohort {{ border-radius: 22px; padding: 18px; }}

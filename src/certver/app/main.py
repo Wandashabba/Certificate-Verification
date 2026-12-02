@@ -254,10 +254,18 @@ def overview() -> None:
     left, right = st.columns(2, gap="medium")
     with left:
         items = []
+        active = t.active.groupby("Cohort").size()
         for name, b in t.blocks.groupby("Cohort", sort=True):
-            due = b["Due"].sum()
+            due, done = int(b["Due"].sum()), int(b["Turned In"].sum())
+            latest = ui.short_block(b.sort_values("Block").iloc[-1]["Block"])
             items.append(
-                (name, name.replace("XA ", ""), b["Turned In"].sum() / due if due else None)
+                (
+                    name,
+                    name.replace("XA ", ""),
+                    done / due if due else None,
+                    f"{latest} · {int(active.get(name, 0))} active",
+                    f"{done:,} of {due:,} due pieces of work turned in".replace(",", " "),
+                )
             )
         html(
             '<div class="uz-card uz-reveal"><div class="lab">Completion by cohort</div>'

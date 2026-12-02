@@ -47,18 +47,21 @@ def band(p) -> str:
     return theme.AT_RISK if p < 0.6 else theme.WATCH if p < 0.8 else theme.INK
 
 
-def ring(p, size: int = 96) -> str:
+def ring(p, size: int = 96, i: int = 0) -> str:
+    """A completion dial that draws itself in and counts up to its percentage (CSS only).
+    `i` staggers dials shown side by side."""
     r = 38
     c = 2 * math.pi * r
     v = 0 if missing(p) else max(0.0, min(1.0, p))
+    n = "" if missing(p) else str(round(v * 100))
+    num = '<span class="num none">–</span>' if missing(p) else '<span class="num"></span>'
     return (
-        f'<svg viewBox="0 0 92 92" width="{size}" height="{size}">'
-        f'<circle cx="46" cy="46" r="{r}" fill="none" stroke="{theme.SURFACE}" stroke-width="10"/>'
-        f'<circle cx="46" cy="46" r="{r}" fill="none" stroke="{band(p)}" stroke-width="10" '
-        f'stroke-linecap="round" stroke-dasharray="{c * v:.1f} {c:.1f}" '
-        f'transform="rotate(-90 46 46)"/>'
-        f'<text x="46" y="52" text-anchor="middle" font-family="Poppins" font-weight="600" '
-        f'font-size="17" fill="{theme.INK}">{pct(p)}</text></svg>'
+        f'<span class="uz-dial" style="--c:{c:.1f};--v:{c * v:.1f};--n:{n or 0};--i:{i};'
+        f'--col:{band(p)};width:{size}px;height:{size}px">'
+        '<svg viewBox="0 0 92 92" aria-hidden="true">'
+        f'<circle class="track" cx="46" cy="46" r="{r}"/>'
+        f'<circle class="arc" cx="46" cy="46" r="{r}" transform="rotate(-90 46 46)"/></svg>'
+        f"{num}</span>"
     )
 
 
@@ -154,12 +157,14 @@ def cohort_card(
     )
 
 
-def rings(items: list[tuple[str, str, float | None]]) -> str:
-    """(cohort, label, completion): each ring links to its cohort."""
+def rings(items: list[tuple[str, str, float | None, str, str]]) -> str:
+    """(cohort, label, completion, line under the name, hover text): each dial links to its
+    cohort and draws in a moment after the one before it."""
     cells = "".join(
-        f'<a class="uz-ring" href="{link("cohorts", cohort=c)}" target="_self">{ring(p)}'
-        f"<b>{text(n)}</b></a>"
-        for c, n, p in items
+        f'<a class="uz-ring" href="{link("cohorts", cohort=c)}" target="_self" '
+        f'title="{escape(tip, quote=True)}">{ring(p, i=i)}<b>{text(n)}</b>'
+        f"<small>{text(sub)}</small></a>"
+        for i, (c, n, p, sub, tip) in enumerate(items)
     )
     return f'<div class="uz-rings">{cells}</div>'
 
