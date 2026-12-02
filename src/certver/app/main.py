@@ -200,21 +200,6 @@ def download(label: str, frame: pd.DataFrame, name: str) -> None:
     )
 
 
-def cohort_features(t: data.Tracker) -> str:
-    retention = {r["Cohort"]: dict(r) for _, r in t.retention.iterrows()}
-    risk = t.active.groupby("Cohort")["At-Risk Status"].value_counts().unstack(fill_value=0)
-    return "".join(
-        ui.feature_card(
-            n,
-            t.blocks[t.blocks["Cohort"] == n],
-            t.active[t.active["Cohort"] == n],
-            retention.get(n, {}),
-            risk.loc[n].to_dict() if n in risk.index else {},
-        )
-        for n in sorted(t.blocks["Cohort"].unique())
-    )
-
-
 # ---------------------------------------------------------------- Overview
 def overview() -> None:
     t = tracker()
@@ -265,12 +250,25 @@ def overview() -> None:
             ),
         )
     )
-    st.markdown("### Cohorts")
-    html(cohort_features(t))
-    rows = [(r["Cohort"], ui.pct(r["Retention %"])) for _, r in t.retention.iterrows()]
-    html(
-        f'<div class="uz-card uz-reveal"><div class="lab">Retention</div>{ui.list_rows(rows)}</div>'
-    )
+    st.write("")
+    left, right = st.columns(2, gap="medium")
+    with left:
+        items = []
+        for name, b in t.blocks.groupby("Cohort", sort=True):
+            due = b["Due"].sum()
+            items.append(
+                (name, name.replace("XA ", ""), b["Turned In"].sum() / due if due else None)
+            )
+        html(
+            '<div class="uz-card uz-reveal"><div class="lab">Completion by cohort</div>'
+            f"{ui.rings(items)}{ui.legend()}</div>"
+        )
+    with right:
+        rows = [(r["Cohort"], ui.pct(r["Retention %"])) for _, r in t.retention.iterrows()]
+        html(
+            '<div class="uz-card uz-reveal"><div class="lab">Retention</div>'
+            f"{ui.list_rows(rows)}</div>"
+        )
 
     st.markdown("### Trend")
     hist = pd.DataFrame(store().cohort_history())

@@ -1,6 +1,6 @@
-"""Look: Umuzi's Poppins and logo, with an editorial black-and-white feel (white page, black
-feature cards, angled tags, an octagon "View" button, small uppercase captions), soft
-easing, reveal-on-scroll and smooth scrolling. Orange stays the one accent."""
+"""Look: Umuzi's Poppins and logo with an editorial black-and-white feel: white page, black
+ink, soft borders, a see-through header with underlined links, gentle easing,
+reveal-on-scroll and smooth scrolling. Orange stays the one accent."""
 
 from __future__ import annotations
 
@@ -36,26 +36,25 @@ html, body, .stApp, .stMarkdown, p, h1, h2, h3, h4, label, button, input, textar
 .stApp {{ background: {PAGE}; color: {INK}; }}
 .block-container {{ padding-top: 8.5rem; padding-bottom: 5rem; max-width: 1280px; }}
 
-/* Header: see-through white bar, logo left, plain links with an underline on the page */
-[data-testid="stHeader"] {{ height: 96px; background: rgba(255, 255, 255, .82);
-  backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px);
-  border-bottom: 1px solid rgba(0, 0, 0, .06); }}
-[data-testid="stToolbar"] {{ height: 96px; padding: 0 40px; align-items: center; }}
-[data-testid="stHeaderLogoContainer"] {{ height: 96px; align-items: center; }}
-[data-testid="stHeaderLogo"] {{ height: 42px !important; }}
+/* Header: logo left, menu as a floating white pill in the middle */
+[data-testid="stHeader"] {{ height: 104px; background: {PAGE}; }}
+[data-testid="stToolbar"] {{ height: 104px; padding: 0 32px; align-items: center; }}
+[data-testid="stHeaderLogoContainer"] {{ height: 104px; align-items: center; }}
+[data-testid="stHeaderLogo"] {{ height: 44px !important; }}
 [data-testid="stTopNav"] {{
-  position: absolute; right: 40px; top: 50%; transform: translateY(-50%); height: auto;
-  width: 760px !important; max-width: calc(100% - 200px); justify-content: flex-end; gap: 6px;
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: auto;
+  width: 780px !important; max-width: calc(100% - 200px); justify-content: center;
+  background: {CARD}; border-radius: 999px; padding: 7px; gap: 2px;
+  box-shadow: 0 8px 28px rgba(15, 15, 15, .08); border: 1px solid {LINE};
 }}
 [data-testid="stTopNavLinkContainer"] {{ height: auto; }}
-[data-testid="stTopNavLink"] {{ height: auto !important; padding: 10px 16px !important;
-  background: transparent !important; border-radius: 0; position: relative; }}
+[data-testid="stTopNavLink"] {{
+  height: auto !important; padding: 13px 26px !important; border-radius: 999px;
+}}
 [data-testid="stTopNavLink"] span, [data-testid="stTopNavLink"] p {{
-  font-size: 1.05rem !important; font-weight: 500 !important; color: {INK} !important; }}
-[data-testid="stTopNavLink"]::after {{ content: ""; position: absolute; left: 16px; right: 16px;
-  bottom: 4px; height: 1.5px; background: {INK}; transform: scaleX(0);
-  transform-origin: right; transition: transform .45s {EASE}; }}
-[data-testid="stTopNavLink"]:hover::after {{ transform: scaleX(1); transform-origin: left; }}
+  font-size: 1.05rem !important; font-weight: 500 !important; color: {SOFT_INK} !important;
+}}
+[data-testid="stTopNavLink"]:hover {{ background: {SURFACE} !important; }}
 
 /* Type */
 h1.uz-title {{ font-size: 2.8rem !important; font-weight: 700 !important;
@@ -272,40 +271,6 @@ a.uz-tile:hover, a.uz-cohort:hover {{ transform: translateY(-2px); }}
 .uz-person:hover, .uz-check:hover {{ border-color: {INK};
   box-shadow: 0 14px 34px rgba(0, 0, 0, .07); }}
 
-/* Angled tags, like a ticket */
-.uz-tag {{ display: inline-block; background: {INK}; color: #fff; font-size: .7rem;
-  font-weight: 500; letter-spacing: .06em; text-transform: uppercase; padding: 4px 16px;
-  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
-  margin-right: 6px; }}
-.uz-tag.light {{ background: #fff; color: {INK}; }}
-.uz-tag.accent {{ background: {ACCENT}; color: {INK}; }}
-
-/* Octagon "View" button: an outline that fills on hover */
-.uz-view {{ position: relative; display: inline-grid; place-items: center; min-width: 110px;
-  height: 52px; padding: 0 26px; color: #fff !important; text-decoration: none !important;
-  font-size: 1.05rem; font-weight: 300; letter-spacing: .02em; isolation: isolate;
-  transition: color .45s {EASE}; }}
-.uz-view::before, .uz-view::after {{ content: ""; position: absolute; inset: 0; z-index: -1;
-  clip-path: polygon(14% 0, 86% 0, 100% 30%, 100% 70%, 86% 100%, 14% 100%, 0 70%, 0 30%); }}
-.uz-view::before {{ background: #fff; }}
-.uz-view::after {{ inset: 1.2px; background: {INK}; transition: opacity .45s {EASE}; }}
-.uz-view:hover {{ color: {INK} !important; }} .uz-view:hover::after {{ opacity: 0; }}
-
-/* Feature cards: one per cohort, black, with a waveform of every learner */
-.uz-feature {{ position: relative; display: block; overflow: hidden; border-radius: 22px;
-  background: radial-gradient(120% 140% at 85% 30%, #2a2a2a 0%, #0b0b0b 55%, #000 100%);
-  color: #fff; min-height: 330px; padding: 48px 52px; text-decoration: none !important; }}
-.uz-feature .wave {{ position: absolute; inset: 0 0 0 34%; opacity: .55;
-  transition: transform 1.2s {EASE}, opacity .8s {EASE}; transform-origin: center; }}
-.uz-feature:hover .wave {{ transform: scaleY(1.12); opacity: .85; }}
-.uz-feature .body {{ position: relative; max-width: 560px; }}
-.uz-feature h2 {{ color: #fff !important; font-size: 3rem !important; font-weight: 700 !important;
-  letter-spacing: -.03em; line-height: 1.02; margin: 18px 0 0 !important; padding: 0 !important; }}
-.uz-feature .line {{ font-size: 2.3rem; font-weight: 200; line-height: 1.15; color: #fff;
-  margin: 2px 0 26px; letter-spacing: -.01em; }}
-.uz-cap {{ display: flex; justify-content: space-between; gap: 16px; font-size: .78rem;
-  letter-spacing: .04em; text-transform: uppercase; color: {INK}; margin: 12px 4px 40px; }}
-
 /* Reveal on scroll (browsers that support scroll-driven animation), gentle fade elsewhere */
 @keyframes uz-up {{ from {{ opacity: 0; transform: translateY(42px); }}
   to {{ opacity: 1; transform: none; }} }}
@@ -315,13 +280,7 @@ a.uz-tile:hover, a.uz-cohort:hover {{ transform: translateY(-2px); }}
     animation-range: entry 0% cover 28%; }}
 }}
 @media (prefers-reduced-motion: reduce) {{
-  .uz-reveal, .uz-feature .wave {{ animation: none !important; transition: none !important; }}
-}}
-@media (max-width: 640px) {{
-  .uz-feature {{ padding: 30px 24px; min-height: 280px; border-radius: 18px; }}
-  .uz-feature h2 {{ font-size: 2rem !important; }}
-  .uz-feature .line {{ font-size: 1.5rem; }}
-  .uz-feature .wave {{ inset: 40% 0 0 0; opacity: .4; }}
+  .uz-reveal {{ animation: none !important; transition: none !important; }}
 }}
 </style>
 """
@@ -336,8 +295,9 @@ def active_nav(url_path: str) -> str:
     """Streamlit marks the current page only with a generated class, so style it by link."""
     target = f'a[href$="/{url_path}"]' if url_path else 'a[href$="/"]'
     return (
-        f"<style>[data-testid='stTopNavLink']:is({target})::after {{ transform: scaleX(1); }}"
-        "</style>"
+        f"<style>[data-testid='stTopNavLink']:is({target}) {{ background: {INK} !important; }}"
+        f"[data-testid='stTopNavLink']:is({target}) span,"
+        f"[data-testid='stTopNavLink']:is({target}) p {{ color: #fff !important; }}</style>"
     )
 
 
