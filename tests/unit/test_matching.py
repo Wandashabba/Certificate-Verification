@@ -201,7 +201,7 @@ def test_cut_off_that_fits_two_courses_stays_unclear():
     [
         ("Habiba", "Ismail", "Habiba", Verdict.NO_EVIDENCE),  # only one name: fail
         ("Bridgette", "Matshidiso", "Matshidiso", Verdict.NO_EVIDENCE),
-        ("Nangamso", "X", "Nangamso Xengana", Verdict.YES),  # roster has an initial
+        ("Thandi", "M", "Thandi Mokoena", Verdict.YES),  # roster has an initial
         ("Timmy", "Omburo", "Timothy Allan Omburo", Verdict.UNCLEAR),  # nickname: a person decides
         ("Lindy", "Cele", "Lindelo Cele", Verdict.UNCLEAR),
         ("Nthabiseng", "Hope", "Nthabiseng Selolo", Verdict.UNCLEAR),

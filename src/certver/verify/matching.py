@@ -21,7 +21,7 @@ def normalize(text: str) -> str:
 
 
 def _token_score(expected: str, seen: str) -> float:
-    # A roster initial ("Nangamso X") matches the full word it stands for.
+    # A roster initial ("Thandi M") matches the full word it stands for.
     if len(expected) == 1:
         return 100.0 if seen.startswith(expected) else 0.0
     return fuzz.ratio(expected, seen)
