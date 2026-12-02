@@ -21,9 +21,17 @@ from certver.store import OUTCOME_KINDS, Store, open_store
 
 def _secrets_to_env() -> None:
     """On Streamlit Community Cloud settings come as secrets, not a .env file. Top-level
-    values are already environment variables; the Google token (GOOGLE_TOKEN_JSON) is
-    written to a private temp file, since the Google library reads a file."""
-    token = os.environ.get("GOOGLE_TOKEN_JSON")
+    text values become environment variables (read by Settings), and the Google token
+    (GOOGLE_TOKEN_JSON) is written to a private temp file, since the Google library reads a
+    file."""
+    try:
+        values = {k: v for k, v in st.secrets.items() if isinstance(v, str)}
+    except Exception:  # no secrets at all
+        values = {}
+    for key, value in values.items():
+        if key != "GOOGLE_TOKEN_JSON":
+            os.environ.setdefault(key, value)
+    token = values.get("GOOGLE_TOKEN_JSON") or os.environ.get("GOOGLE_TOKEN_JSON")
     if token and not os.environ.get("GOOGLE_TOKEN_FILE"):
         folder = Path(tempfile.mkdtemp(prefix="certver-"))
         path = folder / "token.json"
@@ -72,9 +80,18 @@ def sign_in_configured() -> bool:
         return False
 
 
+def runs_locally() -> bool:
+    """Only this computer has the .env file (it is git-ignored), so a hosted copy never
+    falls back to the no-sign-in coordinator mode."""
+    return Path(".env").exists()
+
+
 def current_user() -> access.User:
     if not sign_in_configured():
-        return access.local_user(settings().app_local_user)
+        if runs_locally():
+            return access.local_user(settings().app_local_user)
+        html(theme.header("XA Tracker", "Sign-in is not set up, so the app stays closed."))
+        st.stop()
     if not st.user.is_logged_in:
         html(theme.header("XA Tracker", "Sign in with your Umuzi Google account."))
         if st.button("Sign in with Google"):
