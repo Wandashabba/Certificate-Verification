@@ -73,6 +73,21 @@ def load() -> data.Tracker:
     return data.load(sheets_svc(), settings().cohort_spreadsheet_id)
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def sheet_access() -> dict:
+    """Who may use the app, from the hidden App · Access tab of the tracker sheet."""
+    from certver.sheet.schema import a1
+    from certver.workspace import sheets
+
+    try:
+        rows = sheets.read_values(
+            sheets_svc(), settings().cohort_spreadsheet_id, a1(access.ACCESS_TAB, "A1:C500")
+        )
+    except Exception:  # tab missing or sheet unreadable: fall back to the other lists
+        return {}
+    return access.rules_from_rows(rows)
+
+
 def sign_in_configured() -> bool:
     try:
         return "auth" in st.secrets
@@ -98,9 +113,10 @@ def current_user() -> access.User:
             st.login()
         st.stop()
     try:
-        rules = st.secrets.get("access") or access.read_access()
+        from_secrets = dict(st.secrets.get("access") or {})
     except Exception:
-        rules = access.read_access()
+        from_secrets = {}
+    rules = access.merge(from_secrets, access.read_access(), sheet_access())
     user = access.resolve(
         st.user.get("email", ""),
         st.user.get("name", ""),

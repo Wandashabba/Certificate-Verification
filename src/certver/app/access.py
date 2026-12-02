@@ -64,3 +64,30 @@ def resolve(email: str, name: str, access: dict, domain: str) -> User | None:
 
 def local_user(name: str) -> User:
     return User("", name, COORDINATOR, None)
+
+
+ACCESS_TAB = "App · Access"
+ACCESS_COLUMNS = ("Email", "Role", "Cohorts")
+
+
+def rules_from_rows(rows: list[list[str]]) -> dict:
+    """The App · Access tab (Email, Role, Cohorts separated by ';') as access rules."""
+    out: dict = {"coordinators": [], "facilitators": {}}
+    for r in rows[1:]:
+        r = [*r, "", "", ""]
+        email, role, cohorts = r[0].strip().lower(), r[1].strip().lower(), r[2]
+        if not email:
+            continue
+        if role == COORDINATOR:
+            out["coordinators"].append(email)
+        elif role == FACILITATOR:
+            out["facilitators"][email] = [c.strip() for c in cohorts.split(";") if c.strip()]
+    return out
+
+
+def merge(*rules: dict) -> dict:
+    out: dict = {"coordinators": [], "facilitators": {}}
+    for r in rules:
+        out["coordinators"] += list(r.get("coordinators") or [])
+        out["facilitators"].update(dict(r.get("facilitators") or {}))
+    return out

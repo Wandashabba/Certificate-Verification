@@ -252,3 +252,16 @@ def test_sheet_store_reads_back_what_it_wrote():
     again = SheetStore(tabs)
     assert again.learners_on("2026-12-01")["Ben · C"]["completion"] == 0.5
     assert again.overall_history()[0]["completion"] == 0.8
+
+
+def test_access_from_sheet_rows_and_merge():
+    rows = [
+        ["Email", "Role", "Cohorts"],
+        ["A@umuzi.org", "Coordinator", ""],
+        ["f@umuzi.org", "Facilitator", "C; D"],
+        ["", "", ""],
+    ]
+    rules = access.merge({"coordinators": ["boss@umuzi.org"]}, access.rules_from_rows(rows))
+    assert access.resolve("a@umuzi.org", "", rules, "umuzi.org").can_edit
+    assert access.resolve("boss@umuzi.org", "", rules, "umuzi.org").can_edit
+    assert access.resolve("f@umuzi.org", "", rules, "umuzi.org").cohorts == frozenset({"C", "D"})
