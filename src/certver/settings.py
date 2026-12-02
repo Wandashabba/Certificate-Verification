@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     app_db: Path = Path(".certver/app.db")
     # Who the app says made a change when nobody is signed in (running on your own computer).
     app_local_user: str = "Coordinator"
+    # Where the app keeps those records: "sqlite" (app_db, on this computer) or "sheet" (hidden
+    # tabs of the tracker sheet; used when hosted, so nothing is lost when the server restarts).
+    app_store: str = "sqlite"
     timezone: str = "Africa/Johannesburg"
 
 

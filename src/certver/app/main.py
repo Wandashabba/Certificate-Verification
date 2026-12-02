@@ -13,7 +13,7 @@ import streamlit as st
 from certver.app import access, data, theme, upload
 from certver.app import components as ui
 from certver.settings import Settings
-from certver.store import OUTCOME_KINDS, Store
+from certver.store import OUTCOME_KINDS, Store, open_store
 
 st.set_page_config(page_title="XA Tracker · Umuzi", page_icon=str(theme.MARK_DARK), layout="wide")
 st.markdown(theme.CSS, unsafe_allow_html=True)
@@ -31,7 +31,7 @@ def settings() -> Settings:
 
 @st.cache_resource
 def store() -> Store:
-    return Store(settings().app_db)
+    return open_store(settings(), sheets_svc() if settings().app_store == "sheet" else None)
 
 
 @st.cache_resource

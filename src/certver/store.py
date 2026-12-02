@@ -264,3 +264,14 @@ class Store:
 
     def audit(self, limit: int = 200) -> list[dict]:
         return self._rows("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,))
+
+
+def open_store(settings, svc=None):
+    """The configured store: SQLite on this computer, or hidden sheet tabs when hosted."""
+    if settings.app_store == "sheet":
+        from certver.sheet_store import GoogleTabs, SheetStore
+
+        if svc is None or not settings.cohort_spreadsheet_id:
+            raise ValueError("APP_STORE=sheet needs the tracker sheet and a Sheets service")
+        return SheetStore(GoogleTabs(svc, settings.cohort_spreadsheet_id))
+    return Store(settings.app_db)

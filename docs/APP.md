@@ -40,23 +40,38 @@ every morning on this Mac:
 Prints at risk per cohort, who is new, who recovered, and who has no follow-up logged. It
 sends nothing. The same text is on the Data page.
 
-## Hosting for the team (not done yet)
+## Where the app keeps its records
 
-Needs: a Google Cloud project, an OAuth client for sign-in, and a decision on where the
-app's records live.
+`APP_STORE=sheet` (in `.env`, and always when hosted) keeps history, follow-ups, uploads,
+payouts, fixes and the activity log in hidden "App ·" tabs of the tracker sheet. Nothing is
+lost when the server restarts and there is no database to pay for. The laptop and the
+hosted app then share the same records. `APP_STORE=sqlite` keeps them in
+`.certver/app.db` on this computer only.
 
-1. **Records.** On Cloud Run the container's disk is wiped on restart. Either run one
-   instance with a mounted volume for `/data`, or move the store to Cloud SQL (Postgres).
-   `src/certver/store.py` is the only file that talks to the database.
-2. **Sign-in.** Create an OAuth client (Web application) in Google Cloud, with redirect URI
-   `https://<app-url>/oauth2callback`. Copy `.streamlit/secrets.toml.example` to
-   `.streamlit/secrets.toml` and fill it in. With that file present the app asks everyone
-   to sign in with their Umuzi Google account.
-3. **Who may use it.** Copy `config/access.yaml.example` to `secrets/access.yaml`.
-   Coordinators see everything and can fix data, approve uploads and mark payouts.
-   Facilitators see only their cohorts. Anyone not listed is turned away.
-4. **Build and deploy** with `Dockerfile.app`, mounting the Google token, `secrets.toml`
-   and `access.yaml` from Secret Manager.
+The tracker sheet itself is unchanged: people who prefer the sheet keep using it. The
+refresh never touches the hidden tabs.
+
+## Hosting for the team (Google Cloud Run, free tier)
+
+At this size it fits Cloud Run's free tier (one instance, scales to zero when nobody is
+using it). Secret Manager costs a few cents a month.
+
+One-off setup, by someone with access to the `certification-verifier-511612` project:
+
+1. Install and sign in to the Google Cloud CLI:
+   `brew install --cask google-cloud-sdk` then `gcloud auth login`.
+2. Find the app's address. It will be
+   `https://xa-tracker-<project number>.africa-south1.run.app`; the number comes from
+   `gcloud projects describe certification-verifier-511612 --format='value(projectNumber)'`.
+3. Google sign-in: in Google Cloud console > APIs & Services, set the OAuth consent screen
+   to **Internal** (Umuzi accounts only), then create an OAuth client of type
+   **Web application** with redirect URI `<app address>/oauth2callback`.
+4. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and fill in the
+   address, the client ID and secret, and a long random `cookie_secret`.
+5. Copy `config/access.yaml.example` to `secrets/access.yaml` and list the coordinators and
+   facilitators (with their cohorts).
+6. Run `./deploy/deploy-app.sh`. It stops if sign-in or the access list is missing, so
+   learner data is never online without sign-in.
 
 ## POPIA
 

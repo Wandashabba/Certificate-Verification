@@ -352,9 +352,9 @@ def cohorts_cmd(
         )
 
     # Keep today's numbers so the app can show trends (the sheet only holds the latest).
-    from certver.store import Store
+    from certver.store import open_store
 
-    store = Store(settings.app_db)
+    store = open_store(settings, ssvc)
     store.save_snapshot(now.date(), report.blocks, report.learners)
     store.log(settings.google_account or "certver", "refresh", f"{len(data)} classes")
     store.close()
@@ -392,13 +392,14 @@ def digest_cmd(
     from datetime import date, timedelta
 
     from certver.app import data
-    from certver.store import Store
+    from certver.store import open_store
 
     settings = Settings()
     if not settings.cohort_spreadsheet_id:
         _fail("No tracker yet. Run certver cohorts first.")
-    t = data.load(sheets.service(_credentials(settings)), settings.cohort_spreadsheet_id)
-    store = Store(settings.app_db)
+    ssvc = sheets.service(_credentials(settings))
+    t = data.load(ssvc, settings.cohort_spreadsheet_id)
+    store = open_store(settings, ssvc)
     target = (date.today() - timedelta(days=days)).isoformat()
     earlier = [d for d in store.days() if d <= target]
     before = store.learners_on(earlier[-1]) if earlier else {}

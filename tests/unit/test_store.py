@@ -1,13 +1,44 @@
 from datetime import date
 
 import pandas as pd
+import pytest
 
 from certver.app import access, data
+from certver.sheet_store import SheetStore
 from certver.store import Store
 
 
-def _store():
-    return Store(":memory:")
+class FakeTabs:
+    """Sheet tabs in memory; values come back as strings, like the Sheets API."""
+
+    def __init__(self):
+        self.data: dict[str, list[list[str]]] = {}
+
+    def ensure(self, tables):
+        for t, cols in tables.items():
+            self.data.setdefault(t, [list(cols)])
+
+    def read(self, tab):
+        return [list(r) for r in self.data[tab]]
+
+    def write(self, tab, rows):
+        self.data[tab] = [[str(c) for c in r] for r in rows]
+
+    def append(self, tab, rows):
+        self.data[tab] += [[str(c) for c in r] for r in rows]
+
+
+@pytest.fixture(params=["sqlite", "sheet"])
+def kind(request):
+    return request.param
+
+
+@pytest.fixture
+def make(kind):
+    if kind == "sqlite":
+        return lambda: Store(":memory:")
+    tabs = FakeTabs()
+    return lambda: SheetStore(tabs)
 
 
 BLOCKS = [
@@ -44,8 +75,8 @@ LEARNERS = [
 ]
 
 
-def test_one_snapshot_per_day_and_history():
-    s = _store()
+def test_one_snapshot_per_day_and_history(make):
+    s = make()
     s.save_snapshot(date(2026, 12, 1), BLOCKS, LEARNERS)
     s.save_snapshot(date(2026, 12, 1), BLOCKS, LEARNERS)  # same day replaces
     s.save_snapshot(date(2026, 12, 8), [{**BLOCKS[0], "Turned In": 9}], LEARNERS)
@@ -57,8 +88,8 @@ def test_one_snapshot_per_day_and_history():
     assert s.learners_on("2026-12-01")["Ben · C"]["risk"] == "At risk"
 
 
-def test_outcomes_latest_per_learner_and_audit():
-    s = _store()
+def test_outcomes_latest_per_learner_and_audit(make):
+    s = make()
     s.add_outcome("Ben · C", "Me", "Called", "No answer first", "")
     s.add_outcome("Ben · C", "Me", "Messaged", "Sent WhatsApp", "Call Friday")
     assert s.latest_outcomes()["Ben · C"]["kind"] == "Messaged"
@@ -66,8 +97,8 @@ def test_outcomes_latest_per_learner_and_audit():
     assert s.audit()[0]["action"] == "follow-up"
 
 
-def test_uploads_need_approval_before_showing():
-    s = _store()
+def test_uploads_need_approval_before_showing(make):
+    s = make()
     uid = s.save_upload(
         "june.xlsx",
         "Me",
@@ -92,8 +123,8 @@ def test_uploads_need_approval_before_showing():
     assert s.uploads() == []
 
 
-def test_payouts_marked_paid_and_unmarked():
-    s = _store()
+def test_payouts_marked_paid_and_unmarked(make):
+    s = make()
     s.set_paid("Ann · C", 1, 2000, True, "Me")
     assert ("Ann · C", 1) in s.paid()
     s.set_paid("Ann · C", 1, 2000, False, "Me")
@@ -210,3 +241,14 @@ def test_access_roles():
     assert fac.cohorts == frozenset({"C"}) and not fac.can_edit
     assert access.resolve("someone@umuzi.org", "", rules, "umuzi.org") is None
     assert access.resolve("boss@gmail.com", "", rules, "umuzi.org") is None
+
+
+def test_sheet_store_reads_back_what_it_wrote():
+    tabs = FakeTabs()
+    SheetStore(tabs).add_outcome("Ben · C", "Me", "Called", "hello")
+    fresh = SheetStore(tabs)  # a restart: nothing cached
+    assert fresh.latest_outcomes()["Ben · C"]["note"] == "hello"
+    fresh.save_snapshot(date(2026, 12, 1), BLOCKS, LEARNERS)
+    again = SheetStore(tabs)
+    assert again.learners_on("2026-12-01")["Ben · C"]["completion"] == 0.5
+    assert again.overall_history()[0]["completion"] == 0.8

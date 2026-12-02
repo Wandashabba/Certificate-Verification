@@ -23,7 +23,7 @@ USER certver
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     GOOGLE_TOKEN_FILE=/secrets/google/token.json \
-    APP_DB=/data/app.db \
+    APP_STORE=sheet \
     STATE_DIR=/data
 
 EXPOSE 8080
