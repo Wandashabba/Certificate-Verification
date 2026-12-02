@@ -10,12 +10,12 @@ WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --extra app --no-install-project
+RUN uv sync --frozen --no-dev --no-install-project
 
 COPY src ./src
 COPY config ./config
 COPY .streamlit/config.toml ./.streamlit/config.toml
-RUN uv sync --frozen --no-dev --extra app
+RUN uv sync --frozen --no-dev
 
 RUN useradd --create-home --uid 10001 certver && mkdir -p /data && chown certver /data
 USER certver

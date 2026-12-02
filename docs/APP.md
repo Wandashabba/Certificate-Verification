@@ -7,7 +7,7 @@ daily history, follow-ups, uploads, payouts marked paid, data fixes and an activ
 
 ## Run it on your computer
 
-    uv sync --extra app
+    uv sync
     uv run certver app            # opens http://localhost:8501
 
 On your own computer there is no sign-in: you are the coordinator.

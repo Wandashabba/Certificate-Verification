@@ -456,14 +456,14 @@ def schedule_cmd(
 def app_cmd(
     port: Annotated[int, typer.Option(help="Port on this computer.")] = 8501,
 ) -> None:
-    """Open the tracker web app in your browser (needs: uv sync --extra app)."""
+    """Open the tracker web app in your browser (needs: uv sync)."""
     import subprocess
     import sys
 
     try:
         import streamlit  # noqa: F401
     except ImportError:
-        _fail("The app isn't installed. Run: uv sync --extra app")
+        _fail("The app isn't installed. Run: uv sync")
     main = Path(__file__).parent / "app" / "main.py"
     subprocess.run(
         [
