@@ -1,0 +1,5 @@
+# Builds the web app image from Dockerfile.app (used by deploy/deploy-app.sh).
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile.app", "-t", "${_IMAGE}", "."]
+images: ["${_IMAGE}"]

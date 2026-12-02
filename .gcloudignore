@@ -1,0 +1,12 @@
+# Never upload secrets or learner data to Cloud Build.
+.git
+.gcloudignore
+#!include:.gitignore
+.streamlit/secrets.toml
+secrets/
+.env
+.certver/
+*.db
+*.csv
+backups/
+runs/
