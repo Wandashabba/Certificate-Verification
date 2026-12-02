@@ -67,11 +67,8 @@ def tile(
 ) -> str:
     """kind: '' white, 'dark' black with the Umuzi mark, 'accent' orange. `foot` is HTML
     built by the caller; `href` comes from `link`."""
-    mark = (
-        f'<img class="uz-mark" src="{theme.svg_data_uri(theme.MARK_LIGHT)}" alt=""/>'
-        if kind == "dark"
-        else ""
-    )
+    marks = {"dark": theme.MARK_LIGHT_URI, "accent": theme.MARK_DARK_URI}
+    mark = f'<img class="uz-mark" src="{marks[kind]}" alt=""/>' if kind in marks else ""
     tag, attrs = ("a", f' href="{href}" target="_self"') if href else ("div", "")
     return (
         f'<{tag} class="uz-tile {kind} s{span}"{attrs}><div class="lab">{escape(label)}</div>'
@@ -289,3 +286,8 @@ def note(body: str, title: str = "") -> str:
 
 def why(line: str) -> str:
     return f'<div class="uz-why">{escape(line)}</div>'
+
+
+def closing_band(title: str, line: str) -> str:
+    """A black closing band with the Umuzi symbol cut off by its edge."""
+    return f'<div class="uz-band uz-reveal"><b>{escape(title)}</b><span>{escape(line)}</span></div>'

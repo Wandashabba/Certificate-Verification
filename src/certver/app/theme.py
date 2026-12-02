@@ -26,6 +26,8 @@ AT_RISK = "#D94040"
 WATCH = ACCENT
 ON_TRACK = "#2E8B57"
 RISK_COLOURS = {"At risk": AT_RISK, "Watch": WATCH, "On track": ON_TRACK}
+MARK_DARK_URI = "data:image/svg+xml;base64," + base64.b64encode(MARK_DARK.read_bytes()).decode()
+MARK_LIGHT_URI = "data:image/svg+xml;base64," + base64.b64encode(MARK_LIGHT.read_bytes()).decode()
 
 CSS = f"""
 <style>
@@ -65,12 +67,12 @@ h3 {{ font-size: 1.3rem !important; font-weight: 700 !important; letter-spacing:
 .m {{ color: {MUTED}; font-size: .85rem; }}
 
 /* Controls */
-.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button,
+.stButton button, .stDownloadButton button, .stFormSubmitButton button,
 [data-testid="stFileUploaderDropzone"] button {{
   border-radius: 999px !important; border: 1px solid {INK} !important;
   background: {INK} !important; padding: .55rem 1.4rem; font-weight: 500;
 }}
-.stButton > button p, .stDownloadButton > button p, .stFormSubmitButton > button p,
+.stButton button p, .stDownloadButton button p, .stFormSubmitButton button p,
 [data-testid="stFileUploaderDropzone"] button p {{
   color: {CARD} !important; }}
 [data-testid="stButtonGroup"] button {{
@@ -79,7 +81,7 @@ h3 {{ font-size: 1.3rem !important; font-weight: 700 !important; letter-spacing:
 [data-testid="stButtonGroup"] button p {{ color: {SOFT_INK} !important; font-weight: 500; }}
 [data-testid="stButtonGroup"] button[aria-checked="true"] {{ background: {INK} !important; }}
 [data-testid="stButtonGroup"] button[aria-checked="true"] p {{ color: {CARD} !important; }}
-.stButton > button:hover, .stDownloadButton > button:hover {{ opacity: .85; }}
+.stButton button:hover, .stDownloadButton button:hover {{ opacity: .85; }}
 div[data-baseweb="select"] > div, div[data-baseweb="input"] > div {{
   border-radius: 999px !important; background: {CARD} !important; border: 0 !important;
   min-height: 48px; padding-left: 10px;
@@ -114,7 +116,28 @@ a.uz-tile:hover {{ box-shadow: 0 18px 40px rgba(0, 0, 0, .08); border-color: {IN
   margin-top: 12px; }}
 .uz-tile .foot {{ margin-top: 14px; font-size: .88rem; opacity: .75; }}
 .uz-tile.dark .foot {{ color: #B6B7C3; opacity: 1; }}
-.uz-mark {{ position: absolute; right: -30px; bottom: -44px; width: 200px; opacity: .14; }}
+/* The Umuzi symbol, very large and cut off by the card edges (design option C) */
+.uz-mark {{ position: absolute; right: -150px; top: -120px; width: 420px; opacity: .18;
+  pointer-events: none; transition: transform 1.2s {EASE}; }}
+.uz-tile.accent .uz-mark {{ right: -140px; top: -80px; width: 300px; opacity: .16; }}
+a.uz-tile:hover .uz-mark {{ transform: rotate(14deg) scale(1.04); }}
+.uz-tile > :not(.uz-mark) {{ position: relative; z-index: 1; }}
+.uz-card.marked, .uz-person, .uz-profile {{ position: relative; overflow: hidden; }}
+.uz-card.marked::after, .uz-person::after, .uz-profile::after {{ content: ""; position: absolute;
+  background: url("{MARK_DARK_URI}") center / contain no-repeat; pointer-events: none; }}
+.uz-card.marked::after {{ right: -110px; bottom: -110px; width: 260px; height: 260px;
+  opacity: .05; }}
+.uz-person::after {{ right: -50px; top: -50px; width: 140px; height: 140px; opacity: .06; }}
+.uz-profile::after {{ right: -80px; top: -80px; width: 220px; height: 220px; opacity: .06; }}
+.uz-card.marked > *, .uz-person > *, .uz-profile > * {{ position: relative; z-index: 1; }}
+.uz-band {{ position: relative; overflow: hidden; background: {INK}; color: #fff;
+  border-radius: 28px; padding: 60px 52px; min-height: 220px; margin-top: 48px; }}
+.uz-band::after {{ content: ""; position: absolute; right: -120px; top: -140px; width: 520px;
+  height: 520px; background: url("{MARK_LIGHT_URI}") center / contain no-repeat;
+  opacity: .22; pointer-events: none; }}
+.uz-band b {{ position: relative; z-index: 1; display: block; font-size: 2.4rem;
+  font-weight: 700; letter-spacing: -.02em; }}
+.uz-band span {{ position: relative; z-index: 1; opacity: .7; }}
 .uz-card {{ background: {CARD}; border-radius: 28px; padding: 26px; height: 100%; }}
 .uz-card .lab {{ font-size: .9rem; font-weight: 500; color: {MUTED}; margin-bottom: 10px; }}
 .uz-rings {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }}
@@ -235,7 +258,11 @@ a.uz-tile:hover, a.uz-cohort:hover {{ transform: translateY(-2px); }}
   .uz-tile {{ padding: 18px; border-radius: 22px; min-height: 112px; }}
   .uz-tile .num {{ font-size: 2.3rem; margin-top: 8px; }}
   .uz-tile .foot {{ font-size: .8rem; margin-top: 8px; }}
-  .uz-mark {{ width: 150px; right: -24px; bottom: -36px; }}
+  .uz-mark {{ width: 300px; right: -120px; top: -90px; }}
+  .uz-tile.accent .uz-mark {{ width: 200px; right: -90px; top: -50px; }}
+  .uz-band {{ padding: 40px 26px; min-height: 170px; border-radius: 22px; }}
+  .uz-band b {{ font-size: 1.7rem; }}
+  .uz-band::after {{ width: 340px; height: 340px; right: -110px; top: -90px; }}
   .uz-card, .uz-profile {{ padding: 20px; border-radius: 22px; }}
   .uz-rings {{ gap: 10px; }} .uz-ring svg {{ width: 76px; height: 76px; }}
   .uz-ring b {{ font-size: .75rem; }}

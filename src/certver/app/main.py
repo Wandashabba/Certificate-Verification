@@ -266,7 +266,7 @@ def overview() -> None:
     with right:
         rows = [(r["Cohort"], ui.pct(r["Retention %"])) for _, r in t.retention.iterrows()]
         html(
-            '<div class="uz-card uz-reveal"><div class="lab">Retention</div>'
+            '<div class="uz-card marked uz-reveal"><div class="lab">Retention</div>'
             f"{ui.list_rows(rows)}</div>"
         )
 
@@ -294,6 +294,7 @@ def overview() -> None:
         )
         st.altair_chart(chart(line), use_container_width=True)
     refresh_button()
+    html(ui.closing_band("Experience Lab", "XA Tracker · Umuzi"))
 
 
 # ---------------------------------------------------------------- Follow-ups
